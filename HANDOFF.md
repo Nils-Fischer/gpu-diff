@@ -90,16 +90,15 @@ The owner's workflow for this project, verbatim:
 |---|---|
 | `LAWS.bend`, `SPEC.bend` | 14 laws, all type-check, all open. Two review rounds done. |
 | `main.bend` | Full port, no `@unsafe`. `bend main.bend --check-only` prints `ALL PROOFS CHECK`. |
-| `PROOF.bend` | Does not exist. Nothing is proved. |
-| Fuzz | Runs against git's unmodified `xdiffi.c`. No mismatch so far, but see the mutation result. |
+| `PROOF.bend` | 6 of 14 laws proved: the four `indent_*`, `compare_fuel_enough`, `compare_aligned`. The other 8 are open, so `bend PROOF.bend` prints `SOME PROOFS FAIL`. The six pass `--verdict` in a scratch copy of `LAWS.bend` that keeps only those six. |
+| Fuzz | Runs against git's unmodified `xdiffi.c`. No mismatch so far. The larger fuzz was not run: the owner stopped the fuzzing on 2026-11-09. |
 | Benchmarks, CPU ratio, GPU | Not started. |
 
 Round 2 ended with `CHANGES REQUIRED` for two wording and redundancy edits. Both
 are applied word for word, and no further review round ran.
 
-The owner has not yet seen the final law diff. The previous thread promised to
-show it before any proof. **Show the final `LAWS.bend` and `SPEC.bend` and get
-the owner's OK before you write `PROOF.bend`.**
+The owner accepted the 14 laws on 2026-11-09. An accepted law is never deleted
+or weakened.
 
 ## Design notes for the next worker
 
@@ -136,7 +135,8 @@ bend main.bend -o xdiff
 fuzz/run.sh <first_seed> <seed_count> <cases_per_file>
 ```
 
-Profiles: `small`, `edit`, `slide`, `snake`, `heur`, `big`. `big` has more than
+Profiles: `small`, `edit`, `slide`, `snake`, `heur`, `big`, `hx`, `score`,
+`bigslide`, `wide`. `big` has more than
 65,535 total lines, because the cost cutoff `mxcost` is 256 below that, and it
 fires before the long-snake exits can run.
 
@@ -166,19 +166,37 @@ survived:
 - slide limit 100
 - diagonal edge
 
-The survivors are unclassified. For each one, decide whether it is an
-equivalent mutant or a corpus gap, and extend `fuzz/gen.py` for the gaps. The
-penalty survivors probably need a corpus with richer indentation.
+Classification on `mediaserver` (2026-11-09), with the new profiles `hx`,
+`score`, `bigslide`, and `wide` in `fuzz/gen.py`:
 
-Usage: `uv run python handoff/mutation/mutate.py <corpus_dir> <work_dir>`.
+- Killed (8): snake limit, `heur_min`, `snake_down`, `snake_up`, outdent 24,
+  with-blank 17, indent weight, slide limit 100. `snake_down` needed 200 `hx`
+  cases, more than `run.sh` makes by default.
+- Equivalent by argument, not proved (4). `fheur guard` and `bheur guard`:
+  `v = 2*min(p, q) > 4*ec >= 1028` forces both distances past 20. `fcut tie`:
+  all sums on one scan have the same parity, so this off-by-one changes nothing;
+  the mutant `fcut real tie` is the real tie, and it is killed. `diagonal edge`:
+  the mutant changes only points with `i2 >= lim2`, which the heuristics and
+  the cutoff ignore. An overlap there needs a box with no common line.
+- Real gap (1): `dedent 23`. A C oracle with the penalty at 22 differs from git
+  on some random sliders, but `score` does not reach those inputs.
+- `blank weight` and `cut side tie` survived the baseline here and not on the
+  Mac, so they depend on the corpus. `cut side tie` is killed by `hx`.
+  `blank weight` was not re-run on the new corpus.
+
+On NixOS run `fuzz/run.sh` through its `env` shebang.
+
+Usage: `uv run python handoff/mutation/mutate.py <corpus_dir> <work_dir> [name_regex] [jobs]`.
 The corpus directory holds files named `c.<seed>.<profile>.txt` from
 `fuzz/gen.py`.
 
 ## Next steps, in order
 
-1. Finish the mutation work above and run a larger fuzz.
-2. Show the owner the final law diff and wait for the OK.
-3. Write `PROOF.bend`, one def per law, with `minimal` last.
+1. Finish `PROOF.bend`, one def per law, with `minimal` last. Open:
+   `build_faithful`, `compact_preserves`, `replays`, `well_formed`,
+   `block_added`, `block_removed`, `indent_keeps_cost`, `minimal`.
+2. Optional: close the `dedent 23` gap and run the larger fuzz.
+3. `mediaserver` has no NVIDIA GPU or CUDA. GPU work needs another machine.
 4. Performance: emit C, count `term_keep`, `ctr_take`, and `rfc_seal` in our
    defs, add a batch fork over file pairs, and measure 1 thread against all
    cores. Use `!` for the GPU.

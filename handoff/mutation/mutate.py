@@ -1,7 +1,11 @@
-import os, subprocess, sys
+import os, re, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+# Usage: mutate.py <corpus_dir> <work_dir> [name_regex] [jobs]
 P = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FZ = sys.argv[1]
 W = sys.argv[2]
+FILTER = re.compile(sys.argv[3]) if len(sys.argv) > 3 else None
+JOBS = int(sys.argv[4]) if len(sys.argv) > 4 else 1
 src = open(f"{P}/main.bend").read()
 env = dict(os.environ, PATH=os.path.expanduser("~/.bend/bin:") + os.environ["PATH"], BEND_NO_TELEMETRY="1")
 MUT = [
@@ -12,6 +16,7 @@ MUT = [
  ("snake_up len", "snake_up(19n,", "snake_up(18n,"),
  ("fheur guard", "Nat.is_le(20n, i1)", "Nat.is_le(21n, i1)"),
  ("bheur guard", "Nat.is_le(Nat.add(i1, 20n), n)", "Nat.is_le(Nat.add(i1, 21n), n)"),
+ ("fcut real tie", "Nat.is_le(fb, s)", "Nat.is_le(fb, Nat.add(s, 1n))"),
  ("cutoff ge->gt", "Nat.is_ge(ec, mx)", "Nat.is_gt(ec, mx)"),
  ("fcut tie", "Nat.is_le(fb, s)", "Nat.is_lt(fb, s)"),
  ("bcut tie", "Nat.is_lt(s, fb)", "Nat.is_le(s, fb)"),
@@ -30,27 +35,37 @@ MUT = [
  ("bogosqrt step", "Nat.div(n, 4n), Nat.mul(i, 2n)", "Nat.div(n, 2n), Nat.mul(i, 2n)"),
  ("diagonal edge", "nat_pick(Nat.is_gt(x, 1n), Nat.sub(x, 1n), Nat.add(x, 1n))", "nat_pick(Nat.is_gt(x, 0n), Nat.sub(x, 1n), Nat.add(x, 1n))"),
 ]
+MUT = [m for m in MUT if FILTER is None or FILTER.search(m[0])]
 os.makedirs(W, exist_ok=True)
 corpus = sorted(f for f in os.listdir(FZ) if f.startswith("c.") and f.endswith(".txt"))
 oracle = {}
 for f in corpus:
     oracle[f] = subprocess.run([f"{P}/fuzz/oracle", f"{FZ}/{f}"], capture_output=True, check=True).stdout
-survived = 0
-for name, old, new in MUT:
+
+
+def trial(indexed):
+    index, (name, old, new) = indexed
     if src.count(old) < 1:
-        print("NOT FOUND", name); survived += 1; continue
-    open(f"{W}/main.bend", "w").write(src.replace(old, new))
-    b = subprocess.run(["bend", "main.bend", "-o", "m"], cwd=W, env=env, capture_output=True, text=True)
+        return name, "NOT FOUND", ""
+    d = f"{W}/{index:02d}"
+    os.makedirs(d, exist_ok=True)
+    open(f"{d}/main.bend", "w").write(src.replace(old, new))
+    b = subprocess.run(["bend", "main.bend", "-o", "m"], cwd=d, env=env, capture_output=True, text=True)
     if b.returncode:
-        print("BUILD FAIL", name, b.stderr[-200:]); survived += 1; continue
-    killed = None
+        return name, "BUILD FAIL", b.stderr[-200:]
     for f in corpus:
         try:
-            r = subprocess.run([f"{W}/m", "+RTS", "--threads", "1", "--gpu", "off", "-RTS", f"{FZ}/{f}"], capture_output=True, timeout=120)
+            r = subprocess.run([f"{d}/m", "+RTS", "--threads", "1", "--gpu", "off", "-RTS", f"{FZ}/{f}"], capture_output=True, timeout=300)
         except subprocess.TimeoutExpired:
-            killed = f + " (timeout)"; break
+            return name, "KILLED", f + " (timeout)"
         if r.stdout != oracle[f]:
-            killed = f; break
-    print(("KILLED  " if killed else "SURVIVED"), name, killed or "", flush=True)
-    survived += killed is None
+            return name, "KILLED", f
+    return name, "SURVIVED", ""
+
+
+survived = 0
+with ThreadPoolExecutor(JOBS) as pool:
+    for name, verdict, note in pool.map(trial, enumerate(MUT)):
+        print(f"{verdict:8} {name} {note}", flush=True)
+        survived += verdict != "KILLED"
 print("survived:", survived, "of", len(MUT))
