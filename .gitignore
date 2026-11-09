@@ -1,0 +1,8 @@
+/xdiff
+/xdiff.c
+/xdiff.gpu
+/fuzz/oracle
+/cases.txt
+*.profraw
+*.profdata
+.DS_Store
