@@ -29,6 +29,7 @@ comptime WPB = TPB // WARP_SIZE  # warps per threadgroup
 comptime GKW = 4032  # a threadgroup's K vector width in threadgroup memory
 comptime SKW = GKW // WPB  # a warp's K vector width in threadgroup memory
 comptime BQ = 4096  # slots of the big ring
+comptime WCAP = 8192  # widest K window a warp worker takes
 comptime QW = 8  # ring slot: case off1 lim1 off2 lim2 need_min (each + 1; 0 = empty)
 comptime MW = 8  # case meta: b1 b2 c1 c2 n1 n2 mxcost need_min
 comptime NEG = Int32(-2147483647) - 1
@@ -467,6 +468,7 @@ def search_kernel(
     qmask: Int32,
     bmask: Int32,
     kwin: Int32,
+    kwk: Int32,
     nbig: Int32,
     escr: Int32,
     ewin: Int32,
@@ -492,7 +494,7 @@ def search_kernel(
     if group:
         # Group worker. Thread 0 picks the next box: a box from the big ring
         # first, else the current box's first child, else the queue.
-        var gk = kv + Int(block_idx.x) * WPB * 2 * Int(kwin)
+        var gk = kv + Int(block_idx.x) * 2 * Int(kwin)
         var gsh = shk.unsafe_origin_cast[MutAnyOrigin]()
         while True:
             if tid == 0:
@@ -627,7 +629,7 @@ def search_kernel(
         return
 
     # Warp worker.
-    var kbase = kv + wid * 2 * Int(kwin)
+    var kbase = kv + Int(nbig) * 2 * Int(kwin) + (wid - Int(nbig) * WPB) * 2 * Int(kwk)
     var sbase = (shk + wl * 2 * SKW).unsafe_origin_cast[MutAnyOrigin]()
     while True:
         if not have:
@@ -703,15 +705,17 @@ def search_kernel(
             var esc = nbig > 0 and wd > ewin
             var si1: Int32 = 0
             var si2: Int32 = 0
-            var fl: Int32 = 0
-            if wd <= Int32(SKW):
+            var fl: Int32 = -1
+            if wd > kwk:
+                pass  # wider than a warp's K vectors: straight to the group workers
+            elif wd <= Int32(SKW):
                 split[WARP_SIZE](
                     a, b, sbase - Int(flo), sbase + SKW - Int(blo), lane, red,
                     off1, lim1, off2, lim2, need_min, mxcost, esc, escr, si1, si2, fl,
                 )
             else:
                 split[WARP_SIZE](
-                    a, b, kbase - Int(flo), kbase + Int(kwin) - Int(blo), lane, red,
+                    a, b, kbase - Int(flo), kbase + Int(kwk) - Int(blo), lane, red,
                     off1, lim1, off2, lim2, need_min, mxcost, esc, escr, si1, si2, fl,
                 )
             if fl < 0:
@@ -1139,7 +1143,7 @@ def main() raises:
     var wchg = ctx.enqueue_create_buffer[DType.uint8](16)
     ctx.enqueue_function(
         kern, wbuf, wchg, wbuf, wbuf, wbuf, wctrl, wbuf, wbuf,
-        Int32(0), Int32(0), Int32(0), Int32(0), Int32(1), Int32(0), Int32(0), Int32(0), grid_dim=2, block_dim=TPB,
+        Int32(0), Int32(0), Int32(0), Int32(0), Int32(0), Int32(1), Int32(0), Int32(0), Int32(0), grid_dim=2, block_dim=TPB,
     )
     ctx.synchronize()
     # The GPU idles at a low clock; a few ms of busy work, independent of
@@ -1153,7 +1157,7 @@ def main() raises:
 
     # ---- Timed region ----
     var ntg = Int(getenv("NTG", "20"))
-    var nbig = Int(getenv("NBIG", "10"))
+    var nbig = max(1, Int(getenv("NBIG", "10")))
     var escr = Int(getenv("ESC", "128"))
     var ewin = Int(getenv("EWIN", "1024"))
     var spinr = Int(getenv("BACKOFF", "0"))
@@ -1167,6 +1171,7 @@ def main() raises:
     for k in range(ncase):
         ordp[k] = order[ncase - 1 - k] & 0xFFFFF
     var kwin = 3
+    var kwk = SKW  # a warp's global K width; wider boxes go to group workers
     var hmp = hmeta.unsafe_ptr()
     var hop = hord.unsafe_ptr()
     for c in range(ncase):
@@ -1180,12 +1185,16 @@ def main() raises:
         p[6] = Int32(max(256, bogosqrt(na[c] + nb[c] + 3)))
         p[7] = Int32(cmin[c])
         kwin = max(kwin, na[c] + nb[c] + 3)
+        var wb = na[c] + nb[c] + 3
+        if cmin[c] == 0:
+            wb = min(wb, 2 * Int(p[6]) + 4)
+        kwk = max(kwk, min(wb, WCAP))
         hop[c] = Int32(ordp[c])
     # Every split adds a box and its split point lies strictly inside the
-    # path, so no case has more than 2 * lines + 1 boxes. Past 2^18 slots
+    # path, so no case has more than 2 * lines + 1 boxes. Past 2^16 slots
     # the ring wraps; a writer waits until the reader has freed its slot.
     var qcap = 1024
-    while qcap < 2 * nlines + ncase and qcap < (1 << 18):
+    while qcap < 2 * nlines + ncase and qcap < (1 << 16):
         qcap *= 2
     var hcp = hctrl.unsafe_ptr()
     hcp[0] = 0
@@ -1200,7 +1209,7 @@ def main() raises:
     var dctrl = ctx.enqueue_create_buffer[DType.int32](8)
     var dbring = ctx.enqueue_create_buffer[DType.int32](BQ * QW)
     var dring = ctx.enqueue_create_buffer[DType.int32](qcap * QW)
-    var dkv = ctx.enqueue_create_buffer[DType.int32](ntg * WPB * 2 * kwin)
+    var dkv = ctx.enqueue_create_buffer[DType.int32](nbig * 2 * kwin + (ntg - nbig) * WPB * 2 * kwk)
     ctx.enqueue_copy(dst_buf=dids, src_buf=hids)
     ctx.enqueue_memset(dchg, UInt8(0))
     ctx.enqueue_copy(dst_buf=dmeta, src_buf=hmeta)
@@ -1210,7 +1219,7 @@ def main() raises:
     ctx.enqueue_memset(dbring, Int32(0))
     ctx.enqueue_function(
         kern, dids, dchg, dmeta, dord, dring, dctrl, dkv, dbring,
-        Int32(ncase), Int32(qcap - 1), Int32(BQ - 1), Int32(kwin), Int32(nbig), Int32(escr), Int32(ewin), Int32(spinr),
+        Int32(ncase), Int32(qcap - 1), Int32(BQ - 1), Int32(kwin), Int32(kwk), Int32(nbig), Int32(escr), Int32(ewin), Int32(spinr),
         grid_dim=ntg, block_dim=TPB,
     )
     ctx.enqueue_copy(dst_buf=hchg, src_buf=dchg)
@@ -1279,7 +1288,7 @@ def main() raises:
     # Every case's search ran in search_kernel; the host has no search code.
     err.write("gpu_cases ", ncase, " of ", ncase, "\n")
     err.write(
-        "stats boxes ", nboxes, " qcap ", qcap, " kwin ", kwin, " gpu_ms ", Float64(t1 - t0) / 1e6,
+        "stats boxes ", nboxes, " qcap ", qcap, " kwin ", kwin, " kwk ", kwk, " gpu_ms ", Float64(t1 - t0) / 1e6,
         " copy_ms ", Float64(t2 - t1) / 1e6, " host_ms ", Float64(t3 - t2) / 1e6, "\n",
     )
     err.close()
