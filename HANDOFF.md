@@ -405,6 +405,34 @@ stderr, and `climb.sh` fails an attempt unless n equals m. The CPU-only best
 is tag `cpu-best` (1401134, score 0.680), logged in `gpu/log-cpu.tsv`. The
 GPU rounds log to a new `gpu/log.tsv`.
 
+Round 2 (GPU search required, 2026-11-10; 12 scored attempts, 5e5ab14): the
+score went from 6.10 (old level-by-level path) to 1.91. Design: one persistent
+kernel with a box ring in device memory (atomics). Warps take small boxes,
+and their snakes compare ids across lanes. Boxes past 128 rounds or 1,024
+diagonals go to 10 group workers of 256 threads. K vectors are in
+threadgroup memory when they fit. Compaction runs on 8 CPU threads.
+
+| Corpus | GPU ms | C 8 threads | CPU-only Mojo |
+|---|---|---|---|
+| bun-edit def / min | 2.8 / 2.8 | 0.93 / 0.91 | 0.61 / 0.56 |
+| bun-port def / min | 113 / 303 | 68.9 / 402 | 56.5 / 287 |
+| git-log def / min | 24.8 / 22.2 | 9.5 / 14.1 | 6.4 / 8.8 |
+
+- The GPU wins only on bun-port min (0.75x of C), where very wide boxes keep
+  256 threads busy. It about equals the CPU-only Mojo there.
+- The limit is the chain of D dependent rounds per box. One `xdl_split`
+  round costs 2-5 µs on a warp, against tens of ns on a CPU core.
+  Throughput stops rising at about 128 warps. Most default-mode boxes are a
+  few diagonals wide, so most lanes idle. Packing several boxes in one warp
+  did not help.
+- Fixed cost is about 1 ms per run (allocate, upload, launch, sync).
+- Before t0 the program runs 10 ms of busy work with no input (`SPIN=0`
+  turns it off) to raise the GPU clock. Without it, git-log min takes 38 ms
+  (not 22) and bun-edit min 4.8 ms (not 2.8). The other corpora do not change.
+- Commits 98ed802 to 590dda7 can deadlock when the box ring is full. This is
+  fixed in 5e5ab14.
+- Run-to-run noise is about ±10%.
+
 ## Fuzz
 
 ```sh
