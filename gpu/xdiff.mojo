@@ -6,6 +6,7 @@
 # The time covers what core.c times: diff, both compactions, build script.
 from std.sys import argv, num_physical_cores
 from std.time import perf_counter_ns
+from std.atomic import Atomic
 from std.memory import stack_allocation
 from max.algorithm import parallelize
 from max.gpu import WARP_SIZE, block_idx, thread_idx
@@ -831,6 +832,8 @@ def main() raises:
         return -v if neg else v
 
     var ncase = rd()
+    if ncase >= 1 << 20:
+        raise Error("too many cases")
     var cmin = List[Int](capacity=ncase)
     var cind = List[Int](capacity=ncase)
     var na = List[Int](capacity=ncase)
@@ -1044,7 +1047,23 @@ def main() raises:
         compact(x2, idp + bbp[c], inp + bbp[c], nbp[c], x1, nap[c], heur)
         build_script(x1, nap[c], x2, nbp[c], sp[c])
 
-    parallelize(work, ncase)
+    # Largest cases first; one task per core takes cases from a counter.
+    var order = List[Int](capacity=ncase)
+    for c in range(ncase):
+        order.append(((nap[c] + nbp[c]) << 20) | c)
+    sort(order)
+    var op = order.unsafe_ptr()
+    var nxc = Atomic[Int64](0)
+    var nxp = UnsafePointer(to=nxc)
+
+    def worker(w: Int) {imm work, imm nxp, imm op, imm ncase}:
+        while True:
+            var k = Int(nxp[].fetch_add(1))
+            if k >= ncase:
+                break
+            work(op[ncase - 1 - k] & 0xFFFFF)
+
+    parallelize(worker, num_physical_cores())
     var t3 = perf_counter_ns()
 
     var out = String()
