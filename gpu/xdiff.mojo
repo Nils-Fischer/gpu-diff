@@ -1,0 +1,768 @@
+# git's xdiffi.c (Myers split, compaction with the indent heuristic, build
+# script) with the split on the GPU. Input and output are the format of
+# bench/core.c and fuzz/oracle.c, so `cmp` against them is the gate.
+#   mojo build gpu/xdiff.mojo -o build/xdiff_mojo && build/xdiff_mojo cases
+# stdout: the scripts. stderr: "ms <diff> threads <n>", then a stats line.
+# The time covers what core.c times: diff, both compactions, build script.
+from std.sys import argv, num_physical_cores
+from std.time import perf_counter_ns
+from std.memory import stack_allocation
+from max.algorithm import parallelize
+from max.gpu import WARP_SIZE, block_idx, thread_idx
+from max.gpu.sync import barrier
+from max.gpu.memory import AddressSpace
+from max.gpu.primitives import warp
+from max.gpu.host import DeviceContext
+
+comptime T = 256  # threads per box
+comptime NW = T // WARP_SIZE
+comptime BW = 12  # box: b1 b2 c1 c2 off1 lim1 off2 lim2 need_min mxcost kvb len
+comptime RW = 8  # result: off1 lim1 off2 lim2 split i1 i2 flags
+comptime NEG = Int32(-2147483647) - 1
+comptime LINE_MAX = Int32(2147483647)
+comptime SNAKE_CNT = 20
+comptime HEUR_MIN = 256
+comptime K_HEUR = 4
+
+
+@always_inline
+def bmax(
+    x: Int32,
+    red: UnsafePointer[Int32, MutUntrackedOrigin, address_space=AddressSpace.SHARED],
+) -> Int32:
+    var k = Int(thread_idx.x)
+    var m = warp.max(x)
+    if k % WARP_SIZE == 0:
+        red[k // WARP_SIZE] = m
+    barrier()
+    var r = red[0]
+    for w in range(1, NW):
+        r = max(r, red[w])
+    barrier()
+    return r
+
+
+def split_kernel(
+    ids: UnsafePointer[Int32, MutAnyOrigin],
+    chg: UnsafePointer[UInt8, MutAnyOrigin],
+    boxes: UnsafePointer[Int32, MutAnyOrigin],
+    res: UnsafePointer[Int32, MutAnyOrigin],
+    kv: UnsafePointer[Int32, MutAnyOrigin],
+):
+    var red = stack_allocation[NW, Int32, address_space=AddressSpace.SHARED]()
+    var sh = stack_allocation[4, Int32, address_space=AddressSpace.SHARED]()
+    var t = Int(thread_idx.x)
+    var bx = boxes + Int(block_idx.x) * BW
+    var r = res + Int(block_idx.x) * RW
+    var b1 = Int(bx[0])
+    var b2 = Int(bx[1])
+    var c1 = Int(bx[2])
+    var c2 = Int(bx[3])
+    if t == 0:
+        var o1 = bx[4]
+        var l1 = bx[5]
+        var o2 = bx[6]
+        var l2 = bx[7]
+        while o1 < l1 and o2 < l2 and ids[b1 + Int(o1)] == ids[b2 + Int(o2)]:
+            o1 += 1
+            o2 += 1
+        while o1 < l1 and o2 < l2 and ids[b1 + Int(l1) - 1] == ids[b2 + Int(l2) - 1]:
+            l1 -= 1
+            l2 -= 1
+        sh[0] = o1
+        sh[1] = l1
+        sh[2] = o2
+        sh[3] = l2
+        r[0] = o1
+        r[1] = l1
+        r[2] = o2
+        r[3] = l2
+        r[4] = 0
+    barrier()
+    var off1 = sh[0]
+    var lim1 = sh[1]
+    var off2 = sh[2]
+    var lim2 = sh[3]
+    if off1 == lim1:
+        for i in range(Int(off2) + t, Int(lim2), T):
+            chg[c2 + i] = 1
+        return
+    if off2 == lim2:
+        for i in range(Int(off1) + t, Int(lim1), T):
+            chg[c1 + i] = 1
+        return
+
+    var need_min = bx[8] != 0
+    var mxcost = bx[9]
+    var kvb = Int(bx[10])
+    var ln = Int(bx[11])
+    var dmin = off1 - lim2
+    var dmax = lim1 - off2
+    var fmid = off1 - off2
+    var bmid = lim1 - lim2
+    var odd = ((fmid - bmid) & 1) != 0
+    var fmin = fmid
+    var fmax = fmid
+    var bmin = bmid
+    var bmax_ = bmid
+    var kf = kv + (kvb + 1 - Int(dmin))
+    var kb = kv + (kvb + ln + 1 - Int(dmin))
+    if t == 0:
+        kf[Int(fmid)] = off1
+        kb[Int(bmid)] = lim1
+    var ec: Int32 = 0
+    while True:
+        ec += 1
+        var snake: Int32 = 0
+        # Forward pass.
+        if fmin > dmin:
+            fmin -= 1
+            if t == 0:
+                kf[Int(fmin) - 1] = -1
+        else:
+            fmin += 1
+        if fmax < dmax:
+            fmax += 1
+            if t == 0:
+                kf[Int(fmax) + 1] = -1
+        else:
+            fmax -= 1
+        barrier()
+        var hit = NEG
+        var cnt = Int((fmax - fmin) // 2) + 1
+        for j in range(t, cnt, T):
+            var d = fmax - Int32(2 * j)
+            var i1: Int32
+            if kf[Int(d) - 1] >= kf[Int(d) + 1]:
+                i1 = kf[Int(d) - 1] + 1
+            else:
+                i1 = kf[Int(d) + 1]
+            var prev1 = i1
+            var i2 = i1 - d
+            while i1 < lim1 and i2 < lim2 and ids[b1 + Int(i1)] == ids[b2 + Int(i2)]:
+                i1 += 1
+                i2 += 1
+            if i1 - prev1 > SNAKE_CNT:
+                snake = 1
+            kf[Int(d)] = i1
+            if odd and bmin <= d and d <= bmax_ and kb[Int(d)] <= i1:
+                hit = max(hit, d)
+        hit = bmax(hit, red)
+        if hit != NEG:
+            if t == 0:
+                var i1 = kf[Int(hit)]
+                r[4] = 1
+                r[5] = i1
+                r[6] = i1 - hit
+                r[7] = 3
+            return
+
+        # Backward pass.
+        if bmin > dmin:
+            bmin -= 1
+            if t == 0:
+                kb[Int(bmin) - 1] = LINE_MAX
+        else:
+            bmin += 1
+        if bmax_ < dmax:
+            bmax_ += 1
+            if t == 0:
+                kb[Int(bmax_) + 1] = LINE_MAX
+        else:
+            bmax_ -= 1
+        barrier()
+        hit = NEG
+        cnt = Int((bmax_ - bmin) // 2) + 1
+        for j in range(t, cnt, T):
+            var d = bmax_ - Int32(2 * j)
+            var i1: Int32
+            if kb[Int(d) - 1] < kb[Int(d) + 1]:
+                i1 = kb[Int(d) - 1]
+            else:
+                i1 = kb[Int(d) + 1] - 1
+            var prev1 = i1
+            var i2 = i1 - d
+            while i1 > off1 and i2 > off2 and ids[b1 + Int(i1) - 1] == ids[b2 + Int(i2) - 1]:
+                i1 -= 1
+                i2 -= 1
+            if prev1 - i1 > SNAKE_CNT:
+                snake = 1
+            kb[Int(d)] = i1
+            if not odd and fmin <= d and d <= fmax and i1 <= kf[Int(d)]:
+                hit = max(hit, d)
+        hit = bmax(hit, red)
+        if hit != NEG:
+            if t == 0:
+                var i1 = kb[Int(hit)]
+                r[4] = 1
+                r[5] = i1
+                r[6] = i1 - hit
+                r[7] = 3
+            return
+
+        if need_min:
+            continue
+
+        # Heuristic: a good snake far from the corner.
+        if ec > HEUR_MIN and bmax(snake, red) != 0:
+            var bv: Int32 = 0
+            var bd = NEG
+            cnt = Int((fmax - fmin) // 2) + 1
+            for j in range(t, cnt, T):
+                var d = fmax - Int32(2 * j)
+                var dd = d - fmid if d > fmid else fmid - d
+                var i1 = kf[Int(d)]
+                var i2 = i1 - d
+                var v = (i1 - off1) + (i2 - off2) - dd
+                if (
+                    v > K_HEUR * ec
+                    and off1 + SNAKE_CNT <= i1
+                    and i1 < lim1
+                    and off2 + SNAKE_CNT <= i2
+                    and i2 < lim2
+                ):
+                    var ok = True
+                    for k in range(1, SNAKE_CNT + 1):
+                        if ids[b1 + Int(i1) - k] != ids[b2 + Int(i2) - k]:
+                            ok = False
+                            break
+                    if ok and (v > bv or (v == bv and d > bd)):
+                        bv = v
+                        bd = d
+            var vm = bmax(bv, red)
+            if vm > 0:
+                var ds = bmax(bd if bv == vm else NEG, red)
+                if t == 0:
+                    var i1 = kf[Int(ds)]
+                    r[4] = 1
+                    r[5] = i1
+                    r[6] = i1 - ds
+                    r[7] = 1
+                return
+
+            bv = 0
+            bd = NEG
+            cnt = Int((bmax_ - bmin) // 2) + 1
+            for j in range(t, cnt, T):
+                var d = bmax_ - Int32(2 * j)
+                var dd = d - bmid if d > bmid else bmid - d
+                var i1 = kb[Int(d)]
+                var i2 = i1 - d
+                var v = (lim1 - i1) + (lim2 - i2) - dd
+                if (
+                    v > K_HEUR * ec
+                    and off1 < i1
+                    and i1 <= lim1 - SNAKE_CNT
+                    and off2 < i2
+                    and i2 <= lim2 - SNAKE_CNT
+                ):
+                    var ok = True
+                    for k in range(SNAKE_CNT):
+                        if ids[b1 + Int(i1) + k] != ids[b2 + Int(i2) + k]:
+                            ok = False
+                            break
+                    if ok and (v > bv or (v == bv and d > bd)):
+                        bv = v
+                        bd = d
+            vm = bmax(bv, red)
+            if vm > 0:
+                var ds = bmax(bd if bv == vm else NEG, red)
+                if t == 0:
+                    var i1 = kb[Int(ds)]
+                    r[4] = 1
+                    r[5] = i1
+                    r[6] = i1 - ds
+                    r[7] = 2
+                return
+
+        # Cost cutoff: take the furthest reaching path.
+        if ec >= mxcost:
+            var fs = NEG
+            var fd = NEG
+            cnt = Int((fmax - fmin) // 2) + 1
+            for j in range(t, cnt, T):
+                var d = fmax - Int32(2 * j)
+                var i1 = min(kf[Int(d)], lim1)
+                var i2 = i1 - d
+                if lim2 < i2:
+                    i1 = lim2 + d
+                    i2 = lim2
+                if i1 + i2 > fs or (i1 + i2 == fs and d > fd):
+                    fs = i1 + i2
+                    fd = d
+            var fbest = bmax(fs, red)
+            var fdsel = bmax(fd if fs == fbest else NEG, red)
+            var bs = NEG  # holds -(i1 + i2)
+            var bd2 = NEG
+            cnt = Int((bmax_ - bmin) // 2) + 1
+            for j in range(t, cnt, T):
+                var d = bmax_ - Int32(2 * j)
+                var i1 = max(off1, kb[Int(d)])
+                var i2 = i1 - d
+                if i2 < off2:
+                    i1 = off2 + d
+                    i2 = off2
+                if -(i1 + i2) > bs or (-(i1 + i2) == bs and d > bd2):
+                    bs = -(i1 + i2)
+                    bd2 = d
+            var bbest = -bmax(bs, red)
+            var bdsel = bmax(bd2 if bs == -bbest else NEG, red)
+            if t == 0:
+                r[4] = 1
+                if (lim1 + lim2) - bbest < fbest - (off1 + off2):
+                    var i1 = min(kf[Int(fdsel)], lim1)
+                    if lim2 < i1 - fdsel:
+                        i1 = lim2 + fdsel
+                    r[5] = i1
+                    r[6] = fbest - i1
+                    r[7] = 1
+                else:
+                    var i1 = max(off1, kb[Int(bdsel)])
+                    if i1 - bdsel < off2:
+                        i1 = off2 + bdsel
+                    r[5] = i1
+                    r[6] = bbest - i1
+                    r[7] = 2
+            return
+
+
+# ---- Host: compaction (xdl_change_compact) and xdl_build_script ----
+
+@fieldwise_init
+struct G(Copyable, Movable):
+    var start: Int
+    var end: Int
+
+
+@always_inline
+def group_next(ch: UnsafePointer[UInt8, MutUntrackedOrigin], n: Int, mut g: G) -> Bool:
+    if g.end == n:
+        return False
+    g.start = g.end + 1
+    g.end = g.start
+    while ch[g.end] != 0:
+        g.end += 1
+    return True
+
+
+@always_inline
+def group_previous(ch: UnsafePointer[UInt8, MutUntrackedOrigin], mut g: G) -> Bool:
+    if g.start == 0:
+        return False
+    g.end = g.start - 1
+    g.start = g.end
+    while ch[g.start - 1] != 0:
+        g.start -= 1
+    return True
+
+
+@always_inline
+def slide_down(
+    ch: UnsafePointer[UInt8, MutUntrackedOrigin],
+    ids: UnsafePointer[Int32, MutUntrackedOrigin],
+    n: Int,
+    mut g: G,
+) -> Bool:
+    if g.end < n and ids[g.start] == ids[g.end]:
+        ch[g.start] = 0
+        g.start += 1
+        ch[g.end] = 1
+        g.end += 1
+        while ch[g.end] != 0:
+            g.end += 1
+        return True
+    return False
+
+
+@always_inline
+def slide_up(
+    ch: UnsafePointer[UInt8, MutUntrackedOrigin],
+    ids: UnsafePointer[Int32, MutUntrackedOrigin],
+    mut g: G,
+) -> Bool:
+    if g.start > 0 and ids[g.start - 1] == ids[g.end - 1]:
+        g.start -= 1
+        ch[g.start] = 1
+        g.end -= 1
+        ch[g.end] = 0
+        while ch[g.start - 1] != 0:
+            g.start -= 1
+        return True
+    return False
+
+
+# Adds the score of a split above line `split` to (ei, pen).
+def score_split(
+    ind: UnsafePointer[Int32, MutUntrackedOrigin], n: Int, split: Int, mut ei: Int, mut pen: Int
+):
+    var eof = split >= n
+    var indent = -1 if eof else Int(ind[split])
+    var pre_blank = 0
+    var pre_indent = -1
+    var i = split - 1
+    while i >= 0:
+        pre_indent = Int(ind[i])
+        if pre_indent != -1:
+            break
+        pre_blank += 1
+        if pre_blank == 20:
+            pre_indent = 0
+            break
+        i -= 1
+    var post_blank = 0
+    var post_indent = -1
+    i = split + 1
+    while i < n:
+        post_indent = Int(ind[i])
+        if post_indent != -1:
+            break
+        post_blank += 1
+        if post_blank == 20:
+            post_indent = 0
+            break
+        i += 1
+
+    if pre_indent == -1 and pre_blank == 0:
+        pen += 1
+    if eof:
+        pen += 21
+    var pb = 1 + post_blank if indent == -1 else 0
+    var total_blank = pre_blank + pb
+    pen += -30 * total_blank
+    pen += 6 * pb
+    var ind2 = indent if indent != -1 else post_indent
+    var any_blanks = total_blank != 0
+    ei += ind2
+    if ind2 == -1:
+        pass
+    elif pre_indent == -1:
+        pass
+    elif ind2 > pre_indent:
+        pen += 10 if any_blanks else -4
+    elif ind2 == pre_indent:
+        pass
+    else:
+        if post_indent != -1 and post_indent > ind2:
+            pen += 17 if any_blanks else 24
+        else:
+            pen += 17 if any_blanks else 23
+
+
+def compact(
+    ch: UnsafePointer[UInt8, MutUntrackedOrigin],
+    ids: UnsafePointer[Int32, MutUntrackedOrigin],
+    ind: UnsafePointer[Int32, MutUntrackedOrigin],
+    n: Int,
+    cho: UnsafePointer[UInt8, MutUntrackedOrigin],
+    no: Int,
+    indent_heur: Bool,
+):
+    var g = G(0, 0)
+    while ch[g.end] != 0:
+        g.end += 1
+    var go = G(0, 0)
+    while cho[go.end] != 0:
+        go.end += 1
+    while True:
+        if g.end != g.start:
+            var groupsize = 0
+            var earliest_end = 0
+            var end_matching_other = -1
+            while True:
+                groupsize = g.end - g.start
+                end_matching_other = -1
+                while slide_up(ch, ids, g):
+                    _ = group_previous(cho, go)
+                earliest_end = g.end
+                if go.end > go.start:
+                    end_matching_other = g.end
+                while True:
+                    if not slide_down(ch, ids, n, g):
+                        break
+                    _ = group_next(cho, no, go)
+                    if go.end > go.start:
+                        end_matching_other = g.end
+                if groupsize == g.end - g.start:
+                    break
+            if g.end == earliest_end:
+                pass
+            elif end_matching_other != -1:
+                while go.end == go.start:
+                    _ = slide_up(ch, ids, g)
+                    _ = group_previous(cho, go)
+            elif indent_heur:
+                var shift = earliest_end
+                if g.end - groupsize - 1 > shift:
+                    shift = g.end - groupsize - 1
+                if g.end - 100 > shift:
+                    shift = g.end - 100
+                var best_shift = -1
+                var best_ei = 0
+                var best_pen = 0
+                while shift <= g.end:
+                    var ei = 0
+                    var pen = 0
+                    score_split(ind, n, shift, ei, pen)
+                    score_split(ind, n, shift - groupsize, ei, pen)
+                    var c = Int(ei > best_ei) - Int(ei < best_ei)
+                    if best_shift == -1 or 60 * c + (pen - best_pen) <= 0:
+                        best_ei = ei
+                        best_pen = pen
+                        best_shift = shift
+                    shift += 1
+                while g.end > best_shift:
+                    _ = slide_up(ch, ids, g)
+                    _ = group_previous(cho, go)
+        if not group_next(ch, n, g):
+            break
+        _ = group_next(cho, no, go)
+
+
+# Writes (i1, i2, chg1, chg2) in reverse script order to out; returns the count.
+def build_script(
+    c1: UnsafePointer[UInt8, MutUntrackedOrigin],
+    n1: Int,
+    c2: UnsafePointer[UInt8, MutUntrackedOrigin],
+    n2: Int,
+    mut out: List[Int32],
+):
+    var i1 = n1
+    var i2 = n2
+    while i1 >= 0 or i2 >= 0:
+        if c1[i1 - 1] != 0 or c2[i2 - 1] != 0:
+            var l1 = i1
+            while c1[i1 - 1] != 0:
+                i1 -= 1
+            var l2 = i2
+            while c2[i2 - 1] != 0:
+                i2 -= 1
+            out.append(Int32(i1))
+            out.append(Int32(i2))
+            out.append(Int32(l1 - i1))
+            out.append(Int32(l2 - i2))
+        i1 -= 1
+        i2 -= 1
+
+
+def bogosqrt(n: Int) -> Int:
+    var i = 1
+    var m = n
+    while m > 0:
+        i <<= 1
+        m >>= 2
+    return i
+
+
+def main() raises:
+    var args = argv()
+    var f = open(String(args[1]), "r")
+    var data = f.read_bytes()
+    f.close()
+
+    # Parse.
+    var pos = 0
+    var nbytes = len(data)
+    var dp = data.unsafe_ptr()
+
+    def rd() {mut pos, imm dp, imm nbytes} -> Int:
+        while pos < nbytes and (dp[pos] < 48 or dp[pos] > 57) and dp[pos] != 45:
+            pos += 1
+        var neg = False
+        if dp[pos] == 45:
+            neg = True
+            pos += 1
+        var v = 0
+        while pos < nbytes and dp[pos] >= 48 and dp[pos] <= 57:
+            v = v * 10 + Int(dp[pos] - 48)
+            pos += 1
+        return -v if neg else v
+
+    var ncase = rd()
+    var cmin = List[Int](capacity=ncase)
+    var cind = List[Int](capacity=ncase)
+    var na = List[Int](capacity=ncase)
+    var nb = List[Int](capacity=ncase)
+    var ba = List[Int](capacity=ncase)  # line base of file a
+    var bb = List[Int](capacity=ncase)
+    var ca = List[Int](capacity=ncase)  # changed base of file a (index 0)
+    var cb = List[Int](capacity=ncase)
+    var ids = List[Int32]()
+    var ind = List[Int32]()
+    var nchg = 2
+    for _ in range(ncase):
+        cmin.append(rd())
+        cind.append(rd())
+        for side in range(2):
+            var n = rd()
+            if side == 0:
+                na.append(n)
+                ba.append(len(ids))
+                ca.append(nchg + 1)
+            else:
+                nb.append(n)
+                bb.append(len(ids))
+                cb.append(nchg + 1)
+            nchg += n + 2
+            for _ in range(n):
+                var id = rd()
+                var iv = rd() - 1
+                if id > 2147483647:
+                    raise Error("id does not fit in Int32")
+                ids.append(Int32(id))
+                ind.append(Int32(min(iv, 200)))
+    var nlines = len(ids)
+
+    var ctx = DeviceContext()
+    var hids = ctx.enqueue_create_host_buffer[DType.int32](max(nlines, 1))
+    var hchg = ctx.enqueue_create_host_buffer[DType.uint8](nchg)
+    ctx.synchronize()
+    var hip = hids.unsafe_ptr()
+    for i in range(nlines):
+        hip[i] = ids[i]
+    var hcp = hchg.unsafe_ptr()
+    for i in range(nchg):
+        hcp[i] = 0
+    var inp = alloc[Int32](max(nlines, 1))
+    for i in range(nlines):
+        inp[i] = ind[i]
+    var kern = ctx.compile_function[split_kernel]()
+
+    # ---- Timed region ----
+    var t0 = perf_counter_ns()
+    var dids = ctx.enqueue_create_buffer[DType.int32](max(nlines, 1))
+    var dchg = ctx.enqueue_create_buffer[DType.uint8](nchg)
+    ctx.enqueue_copy(dst_buf=dids, src_buf=hids)
+    ctx.enqueue_copy(dst_buf=dchg, src_buf=hchg)
+
+    var boxes = List[Int32](capacity=ncase * BW)
+    for c in range(ncase):
+        var mx = max(256, bogosqrt(na[c] + nb[c] + 3))
+        boxes.append(Int32(ba[c]))
+        boxes.append(Int32(bb[c]))
+        boxes.append(Int32(ca[c]))
+        boxes.append(Int32(cb[c]))
+        boxes.append(0)
+        boxes.append(Int32(na[c]))
+        boxes.append(0)
+        boxes.append(Int32(nb[c]))
+        boxes.append(Int32(cmin[c]))
+        boxes.append(Int32(mx))
+        boxes.append(0)
+        boxes.append(0)
+    var cap = 0
+    var kvcap = 0
+    var hbox = ctx.enqueue_create_host_buffer[DType.int32](1)
+    var hres = ctx.enqueue_create_host_buffer[DType.int32](1)
+    var dbox = ctx.enqueue_create_buffer[DType.int32](1)
+    var dres = ctx.enqueue_create_buffer[DType.int32](1)
+    var dkv = ctx.enqueue_create_buffer[DType.int32](1)
+    var levels = 0
+    var nbox_total = 0
+    while len(boxes) > 0:
+        var nbox = len(boxes) // BW
+        levels += 1
+        nbox_total += nbox
+        var kvn = 0
+        for b in range(nbox):
+            var p = b * BW
+            var ln = Int(boxes[p + 5] - boxes[p + 4]) + Int(boxes[p + 7] - boxes[p + 6]) + 3
+            boxes[p + 10] = Int32(kvn)
+            boxes[p + 11] = Int32(ln)
+            kvn += 2 * ln
+        if nbox > cap:
+            cap = max(nbox, 2 * cap)
+            hbox = ctx.enqueue_create_host_buffer[DType.int32](cap * BW)
+            hres = ctx.enqueue_create_host_buffer[DType.int32](cap * RW)
+            dbox = ctx.enqueue_create_buffer[DType.int32](cap * BW)
+            dres = ctx.enqueue_create_buffer[DType.int32](cap * RW)
+            ctx.synchronize()
+        if kvn > kvcap:
+            kvcap = max(kvn, 2 * kvcap)
+            dkv = ctx.enqueue_create_buffer[DType.int32](kvcap)
+        var hbp = hbox.unsafe_ptr()
+        for i in range(nbox * BW):
+            hbp[i] = boxes[i]
+        ctx.enqueue_copy(dst_buf=dbox, src_buf=hbox)
+        ctx.enqueue_function(kern, dids, dchg, dbox, dres, dkv, grid_dim=nbox, block_dim=T)
+        ctx.enqueue_copy(dst_buf=hres, src_buf=dres)
+        ctx.synchronize()
+        var hrp = hres.unsafe_ptr()
+        var nxt = List[Int32](capacity=2 * nbox * BW)
+        for b in range(nbox):
+            var q = b * RW
+            if hrp[q + 4] == 0:
+                continue
+            var p = b * BW
+            var fl = hrp[q + 7]
+            # Child 1: (off1, i1) x (off2, i2), need_min = min_lo.
+            for k in range(4):
+                nxt.append(boxes[p + k])
+            nxt.append(hrp[q + 0])
+            nxt.append(hrp[q + 5])
+            nxt.append(hrp[q + 2])
+            nxt.append(hrp[q + 6])
+            nxt.append(fl & 1)
+            nxt.append(boxes[p + 9])
+            nxt.append(0)
+            nxt.append(0)
+            # Child 2: (i1, lim1) x (i2, lim2), need_min = min_hi.
+            for k in range(4):
+                nxt.append(boxes[p + k])
+            nxt.append(hrp[q + 5])
+            nxt.append(hrp[q + 1])
+            nxt.append(hrp[q + 6])
+            nxt.append(hrp[q + 3])
+            nxt.append((fl >> 1) & 1)
+            nxt.append(boxes[p + 9])
+            nxt.append(0)
+            nxt.append(0)
+        boxes = nxt^
+    var t1 = perf_counter_ns()
+    ctx.enqueue_copy(dst_buf=hchg, src_buf=dchg)
+    ctx.synchronize()
+    var t2 = perf_counter_ns()
+
+    # Compaction and script, one case per task.
+    var scripts = List[List[Int32]]()
+    for _ in range(ncase):
+        scripts.append(List[Int32]())
+    var sp = scripts.unsafe_ptr()
+    var chp = hchg.unsafe_ptr()
+    var idp = hids.unsafe_ptr()
+    var nap = na.unsafe_ptr()
+    var nbp = nb.unsafe_ptr()
+    var bap = ba.unsafe_ptr()
+    var bbp = bb.unsafe_ptr()
+    var cap_ = ca.unsafe_ptr()
+    var cbp = cb.unsafe_ptr()
+    var cip = cind.unsafe_ptr()
+
+    def work(c: Int) {imm sp, imm chp, imm idp, imm inp, imm nap, imm nbp, imm bap, imm bbp, imm cap_, imm cbp, imm cip}:
+        var x1 = chp + cap_[c]
+        var x2 = chp + cbp[c]
+        var heur = cip[c] != 0
+        compact(x1, idp + bap[c], inp + bap[c], nap[c], x2, nbp[c], heur)
+        compact(x2, idp + bbp[c], inp + bbp[c], nbp[c], x1, nap[c], heur)
+        build_script(x1, nap[c], x2, nbp[c], sp[c])
+
+    parallelize(work, ncase)
+    var t3 = perf_counter_ns()
+
+    var out = String()
+    for c in range(ncase):
+        var s = scripts[c].copy()
+        var k = len(s) // 4
+        out += String(k) + " 0 0\n"
+        var j = k - 1
+        while j >= 0:
+            out += String(s[4 * j]) + " " + String(s[4 * j + 1]) + " " + String(s[4 * j + 2]) + " " + String(s[4 * j + 3]) + "\n"
+            j -= 1
+    print(out, end="")
+    var ms = Float64(t3 - t0) / 1e6
+    var err = open("/dev/stderr", "w")
+    err.write("ms ", ms, " threads ", num_physical_cores(), "\n")
+    err.write(
+        "stats levels ", levels, " boxes ", nbox_total, " gpu_ms ", Float64(t1 - t0) / 1e6,
+        " copy_ms ", Float64(t2 - t1) / 1e6, " host_ms ", Float64(t3 - t2) / 1e6, "\n",
+    )
+    err.close()

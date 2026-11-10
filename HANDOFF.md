@@ -346,6 +346,38 @@ the Metal path: shared memory, `barrier`, `warp.max` and `warp.vote` work.
 Both checksums equal Linux. Kernel time: 41.2-43.0 ms (full), 0.25 ms
 (small). The M3 is about 8x slower than the TITAN RTX here.
 
+### Mojo xdiff and the hill-climbing loop (this Mac, 2026-11-10)
+
+`gpu/xdiff.mojo` is the GPU version. It reads the case format of
+`bench/core.c` and prints the same output. The Myers split runs on the GPU:
+one block of 256 threads per box, threads on diagonals, K vectors in global
+memory, block reductions in xdl_split's scan order. The recursion runs level
+by level, with one launch for all boxes of a level. Compaction and the script
+run on the host, one case per CPU task.
+
+The owner's rule: output byte-equal to git's `xdiffi.c` makes a result valid.
+Nothing else is a gate.
+
+- `gpu/prep.sh` (once): builds `build/core` (OpenMP through Homebrew libomp)
+  and `build/oracle`, writes `<corpus>/<mode>.ref`, makes
+  `~/gd-data/fuzz/all.cases` (11,090 cases: `fuzz/run.sh`'s profiles for seeds
+  1-10, plus 200 `hx` cases for seeds 11-12), and writes core's median ms to
+  `~/gd-data/core.tsv`. The corpus `.cases` files are copies from
+  `cds2:~/gd-data`.
+- `gpu/climb.sh "<note>"`: one attempt. It builds, runs the fuzz set once
+  and each corpus 5 times, and compares every output with `cmp`. Score: the
+  geometric mean over the six corpora of Mojo median ms / core median ms.
+  Status `keep` means it is more than 2% better than the best kept score.
+  Every attempt adds a row to `gpu/log.tsv`, also `drop` and `fail` rows.
+  After `keep`, commit. After `drop` or `fail`, revert `gpu/xdiff.mojo`.
+- stderr of `build/xdiff_mojo` has a stats line (levels, boxes, GPU, copy and
+  host ms) to show where the time goes.
+
+Baseline, Apple M3, core on 8 threads: score 3.96. bun-port min 487 ms
+(core 420), bun-port def 362 (76), git-log 219-234 (72-74), bun-edit 24-27
+(3). Visible costs: host compaction takes 111 ms on git-log, more than all
+of core. bun-edit is about 20 ms of fixed cost (11 levels, one sync each).
+
 ## Fuzz
 
 ```sh
