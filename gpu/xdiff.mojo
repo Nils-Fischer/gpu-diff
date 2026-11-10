@@ -472,6 +472,8 @@ def search_kernel(
     nbig: Int32,
     escr: Int32,
     ewin: Int32,
+    escd: Int32,
+    ewind: Int32,
     spin: Int32,
 ):
     comptime assert WARP_SIZE <= 32, "vote masks are 32 bits"
@@ -702,7 +704,11 @@ def search_kernel(
             var blo: Int32 = 0
             var wd: Int32 = 0
             kwindow(off1, lim1, off2, lim2, need_min, mxcost, flo, blo, wd)
-            var esc = nbig > 0 and wd > ewin
+            # Minimal mode: boxes with many rounds; give the group workers
+            # only the widest. Else: the widest boxes have at most 2 * mxcost
+            # diagonals; give them the wider half.
+            var esc = nbig > 0 and wd > (ewin if need_min else ewind)
+            var er = escr if need_min else escd
             var si1: Int32 = 0
             var si2: Int32 = 0
             var fl: Int32 = -1
@@ -711,12 +717,12 @@ def search_kernel(
             elif wd <= Int32(SKW):
                 split[WARP_SIZE](
                     a, b, sbase - Int(flo), sbase + SKW - Int(blo), lane, red,
-                    off1, lim1, off2, lim2, need_min, mxcost, esc, escr, si1, si2, fl,
+                    off1, lim1, off2, lim2, need_min, mxcost, esc, er, si1, si2, fl,
                 )
             else:
                 split[WARP_SIZE](
                     a, b, kbase - Int(flo), kbase + Int(kwk) - Int(blo), lane, red,
-                    off1, lim1, off2, lim2, need_min, mxcost, esc, escr, si1, si2, fl,
+                    off1, lim1, off2, lim2, need_min, mxcost, esc, er, si1, si2, fl,
                 )
             if fl < 0:
                 # Too big for a warp: hand the box to the group workers.
@@ -1169,7 +1175,7 @@ def main() raises:
     var wchg = ctx.enqueue_create_buffer[DType.uint8](16)
     ctx.enqueue_function(
         kern, wbuf, wchg, wbuf, wbuf, wbuf, wctrl, wbuf, wbuf,
-        Int32(0), Int32(0), Int32(0), Int32(0), Int32(0), Int32(1), Int32(0), Int32(0), Int32(0), grid_dim=2, block_dim=TPB,
+        Int32(0), Int32(0), Int32(0), Int32(0), Int32(0), Int32(1), Int32(0), Int32(0), Int32(0), Int32(0), Int32(0), grid_dim=2, block_dim=TPB,
     )
     ctx.synchronize()
     # The GPU idles at a low clock; a few ms of busy work, independent of
@@ -1186,6 +1192,8 @@ def main() raises:
     var nbig = max(1, Int(getenv("NBIG", "10")))
     var escr = Int(getenv("ESC", "128"))
     var ewin = Int(getenv("EWIN", "1024"))
+    var escd = Int(getenv("ESCD", "48"))
+    var ewind = Int(getenv("EWIND", "320"))
     var spinr = Int(getenv("BACKOFF", "0"))
     var t0 = perf_counter_ns()
     # Largest cases first: the GPU starts them first, the host compacts them first.
@@ -1245,7 +1253,7 @@ def main() raises:
     ctx.enqueue_memset(dbring, Int32(0))
     ctx.enqueue_function(
         kern, dids, dchg, dmeta, dord, dring, dctrl, dkv, dbring,
-        Int32(ncase), Int32(qcap - 1), Int32(BQ - 1), Int32(kwin), Int32(kwk), Int32(nbig), Int32(escr), Int32(ewin), Int32(spinr),
+        Int32(ncase), Int32(qcap - 1), Int32(BQ - 1), Int32(kwin), Int32(kwk), Int32(nbig), Int32(escr), Int32(ewin), Int32(escd), Int32(ewind), Int32(spinr),
         grid_dim=ntg, block_dim=TPB,
     )
     ctx.enqueue_copy(dst_buf=hchg, src_buf=dchg)

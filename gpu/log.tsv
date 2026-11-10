@@ -8,3 +8,4 @@ date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-lo
 2026-11-10 18:56:42	98ed802+	keep	2.1120	3.676	3.097	149.641	300.48	24.51	22.213	324.75	copy each case's change bytes from the host buffer inside the 8 CPU workers (no separate copy phase)
 2026-11-10 19:03:15	4605945+	drop	2.1586	3.488	3.414	149.172	304.774	25.858	22.689	296.299	warp workers copy the ids of boxes up to 1008 lines into threadgroup memory (K then in device memory)
 2026-11-10 19:11:48	3b6076c+	drop	2.2432	3.79	3.64	138.879	343.635	26.503	22.928	329.392	sub-warp groups: 2 of 8 warps per threadgroup split 4 boxes at once (8 lanes each), non-blocking queue reads; mid ring to warps
+2026-11-10 19:13:43	77fae93+	keep	2.0033	2.866	3.607	107.938	301.258	28.001	21.564	347.692	default-mode boxes escalate to group workers sooner (over 48 rounds and 320 diagonals)
