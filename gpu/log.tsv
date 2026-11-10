@@ -6,3 +6,4 @@ date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-lo
 2026-11-10 17:32:32	8f7f126+	keep	0.5648	1.57	1.351	85.232	413.852	24.247	27.394	789.154	port xdl_split/xdl_recs_cmp to the CPU; all cases on CPU workers (gpu_pick false), skip GPU setup when unused
 2026-11-10 17:33:43	fe58d0e+	keep	0.5439	1.378	1.346	79.99	403.587	24.199	27.36	295.999	CPU workers take cases largest first from an atomic counter
 2026-11-10 17:35:32	f05b412+	keep	0.5010	1.112	1.101	78.544	390.659	23.932	26.927	294.229	no GPU buffers or zero pass when no case goes to the GPU; workers zero their own chg
+2026-11-10 17:36:46	1f545e8+	keep	0.2904	0.602	0.596	78.443	392.633	7.728	10.744	232.216	compaction skips runs of empty groups in both files with 16-byte loads

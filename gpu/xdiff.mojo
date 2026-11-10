@@ -514,6 +514,23 @@ def compact(
                 while g.end > best_shift:
                     _ = slide_up(ch, ids, g)
                     _ = group_previous(cho, go)
+        if g.end == g.start and go.end == go.start:
+            # Skip the steps over empty groups in both files at once.
+            var p = g.end
+            var q = go.end
+            var lim = min(n - p, no - q)
+            var k = 0
+            while k + 16 <= lim:
+                var v = (ch + p + 1 + k).load[width=16]() | (cho + q + 1 + k).load[width=16]()
+                if v.reduce_or() != 0:
+                    break
+                k += 16
+            while k < lim and ch[p + 1 + k] == 0 and cho[q + 1 + k] == 0:
+                k += 1
+            g.start = p + k
+            g.end = p + k
+            go.start = q + k
+            go.end = q + k
         if not group_next(ch, n, g):
             break
         _ = group_next(cho, no, go)
