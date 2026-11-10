@@ -16,7 +16,7 @@ from max.gpu.host import DeviceContext
 
 comptime T = 256  # threads per box
 comptime NW = T // WARP_SIZE
-comptime BW = 12  # box: b1 b2 c1 c2 off1 lim1 off2 lim2 need_min mxcost kvb len
+comptime BW = 16  # box: b1 b2 c1 c2 off1 lim1 off2 lim2 need_min mxcost kvb len, pad
 comptime RW = 8  # result: off1 lim1 off2 lim2 split i1 i2 flags
 comptime NEG = Int32(-2147483647) - 1
 comptime LINE_MAX = Int32(2147483647)
@@ -640,21 +640,27 @@ def main() raises:
     ctx.enqueue_copy(dst_buf=dids, src_buf=hids)
     ctx.enqueue_copy(dst_buf=dchg, src_buf=hchg)
 
-    var boxes = List[Int32](capacity=ncase * BW)
+    # Box lists live in cached host memory; the host buffers only take
+    # wide writes (boxes) and wide reads (results).
+    var ccap = max(ncase, 1)
+    var cur = alloc[Int32](ccap * BW)
+    var ncap = 0
+    var nxt = alloc[Int32](1)
     for c in range(ncase):
-        var mx = max(256, bogosqrt(na[c] + nb[c] + 3))
-        boxes.append(Int32(ba[c]))
-        boxes.append(Int32(bb[c]))
-        boxes.append(Int32(ca[c]))
-        boxes.append(Int32(cb[c]))
-        boxes.append(0)
-        boxes.append(Int32(na[c]))
-        boxes.append(0)
-        boxes.append(Int32(nb[c]))
-        boxes.append(Int32(cmin[c]))
-        boxes.append(Int32(mx))
-        boxes.append(0)
-        boxes.append(0)
+        var p = cur + c * BW
+        p[0] = Int32(ba[c])
+        p[1] = Int32(bb[c])
+        p[2] = Int32(ca[c])
+        p[3] = Int32(cb[c])
+        p[4] = 0
+        p[5] = Int32(na[c])
+        p[6] = 0
+        p[7] = Int32(nb[c])
+        p[8] = Int32(cmin[c])
+        p[9] = Int32(max(256, bogosqrt(na[c] + nb[c] + 3)))
+        for k in range(10, BW):
+            p[k] = 0
+    var nbox = ncase
     var cap = 0
     var kvcap = 0
     var hbox = ctx.enqueue_create_host_buffer[DType.int32](1)
@@ -664,17 +670,9 @@ def main() raises:
     var dkv = ctx.enqueue_create_buffer[DType.int32](1)
     var levels = 0
     var nbox_total = 0
-    while len(boxes) > 0:
-        var nbox = len(boxes) // BW
+    while nbox > 0:
         levels += 1
         nbox_total += nbox
-        var kvn = 0
-        for b in range(nbox):
-            var p = b * BW
-            var ln = Int(boxes[p + 5] - boxes[p + 4]) + Int(boxes[p + 7] - boxes[p + 6]) + 3
-            boxes[p + 10] = Int32(kvn)
-            boxes[p + 11] = Int32(ln)
-            kvn += 2 * ln
         if nbox > cap:
             cap = max(nbox, 2 * cap)
             hbox = ctx.enqueue_create_host_buffer[DType.int32](cap * BW)
@@ -682,47 +680,66 @@ def main() raises:
             dbox = ctx.enqueue_create_buffer[DType.int32](cap * BW)
             dres = ctx.enqueue_create_buffer[DType.int32](cap * RW)
             ctx.synchronize()
+        var hbp = hbox.unsafe_ptr()
+        var kvn = 0
+        for b in range(nbox):
+            var p = cur + b * BW
+            var ln = Int(p[5] - p[4]) + Int(p[7] - p[6]) + 3
+            p[10] = Int32(kvn)
+            p[11] = Int32(ln)
+            kvn += 2 * ln
+            (hbp + b * BW).store(p.load[width=BW]())
         if kvn > kvcap:
             kvcap = max(kvn, 2 * kvcap)
             dkv = ctx.enqueue_create_buffer[DType.int32](kvcap)
-        var hbp = hbox.unsafe_ptr()
-        for i in range(nbox * BW):
-            hbp[i] = boxes[i]
         ctx.enqueue_copy(dst_buf=dbox, src_buf=hbox)
         ctx.enqueue_function(kern, dids, dchg, dbox, dres, dkv, grid_dim=nbox, block_dim=T)
         ctx.enqueue_copy(dst_buf=hres, src_buf=dres)
         ctx.synchronize()
+        if 2 * nbox > ncap:
+            nxt.free()
+            ncap = max(2 * nbox, 2 * ncap)
+            nxt = alloc[Int32](ncap * BW)
         var hrp = hres.unsafe_ptr()
-        var nxt = List[Int32](capacity=2 * nbox * BW)
+        var m = 0
         for b in range(nbox):
-            var q = b * RW
-            if hrp[q + 4] == 0:
+            var r = (hrp + b * RW).load[width=RW]()
+            if r[4] == 0:
                 continue
-            var p = b * BW
-            var fl = hrp[q + 7]
+            var p = cur + b * BW
+            var fl = r[7]
             # Child 1: (off1, i1) x (off2, i2), need_min = min_lo.
-            for k in range(4):
-                nxt.append(boxes[p + k])
-            nxt.append(hrp[q + 0])
-            nxt.append(hrp[q + 5])
-            nxt.append(hrp[q + 2])
-            nxt.append(hrp[q + 6])
-            nxt.append(fl & 1)
-            nxt.append(boxes[p + 9])
-            nxt.append(0)
-            nxt.append(0)
+            var q = nxt + m * BW
+            q[0] = p[0]
+            q[1] = p[1]
+            q[2] = p[2]
+            q[3] = p[3]
+            q[4] = r[0]
+            q[5] = r[5]
+            q[6] = r[2]
+            q[7] = r[6]
+            q[8] = fl & 1
+            q[9] = p[9]
             # Child 2: (i1, lim1) x (i2, lim2), need_min = min_hi.
-            for k in range(4):
-                nxt.append(boxes[p + k])
-            nxt.append(hrp[q + 5])
-            nxt.append(hrp[q + 1])
-            nxt.append(hrp[q + 6])
-            nxt.append(hrp[q + 3])
-            nxt.append((fl >> 1) & 1)
-            nxt.append(boxes[p + 9])
-            nxt.append(0)
-            nxt.append(0)
-        boxes = nxt^
+            q += BW
+            q[0] = p[0]
+            q[1] = p[1]
+            q[2] = p[2]
+            q[3] = p[3]
+            q[4] = r[5]
+            q[5] = r[1]
+            q[6] = r[6]
+            q[7] = r[3]
+            q[8] = (fl >> 1) & 1
+            q[9] = p[9]
+            m += 2
+        var tmp = cur
+        cur = nxt
+        nxt = tmp
+        var tc = ccap
+        ccap = ncap
+        ncap = tc
+        nbox = m
     var t1 = perf_counter_ns()
     ctx.enqueue_copy(dst_buf=hchg, src_buf=dchg)
     ctx.synchronize()
