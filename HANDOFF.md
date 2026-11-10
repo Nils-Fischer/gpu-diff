@@ -395,6 +395,16 @@ behind `gpu_pick()`, which returns False. Against `core_fair` the score is
 - Compaction time was the loop over each line. A SIMD skip over unchanged
   runs cut it from 64 to 1.6 ms (git-log, one thread).
 
+The owner's rule from round 2 on (2026-11-10): the GPU must do the work, or
+we conclude that it is unusable for this. The Myers search
+(`xdl_recs_cmp`: box trimming, `xdl_split` rounds, recursion) runs in GPU
+kernels for every case. The CPU may parse, launch, manage queues and box
+lists, copy, and run compaction and the script. It computes no K value,
+snake or split decision. The program prints `gpu_cases <n> of <m>` on
+stderr, and `climb.sh` fails an attempt unless n equals m. The CPU-only best
+is tag `cpu-best` (1401134, score 0.680), logged in `gpu/log-cpu.tsv`. The
+GPU rounds log to a new `gpu/log.tsv`.
+
 ## Fuzz
 
 ```sh

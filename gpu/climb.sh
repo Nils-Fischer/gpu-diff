@@ -2,7 +2,8 @@
 # One hill-climbing attempt on gpu/xdiff.mojo: build, gate, score, log.
 # Usage: gpu/climb.sh "<what this attempt changed>" [runs]
 # Needs gpu/prep.sh once. Gate: every output (the fuzz set once, each corpus
-# `runs` times) must equal git's xdiffi.c byte for byte. Score: the geometric
+# `runs` times) must equal git's xdiffi.c byte for byte, and stderr must say
+# "gpu_cases <n> of <n>": the Myers search ran on the GPU for every case. Score: the geometric
 # mean over the six corpora of (median Mojo diff ms / median core ms), lower
 # is better. Status: keep (passes and beats the best kept score by more than
 # 2%), drop (passes, not better), fail. Every attempt adds a row to
@@ -35,6 +36,8 @@ fail() { echo "FAIL: $1"; row fail - "${meds[@]+"${meds[@]}"}"; exit 1; }
 run() { # cases_file ref_file -> prints diff ms, or fails
   timeout "${TMO:-120}" "$bin" "$1" > "$tmp/out" 2> "$tmp/err" || return 1
   cmp -s "$tmp/out" "$2" || return 2
+  # The Myers search must run on the GPU for every case.
+  awk '/^gpu_cases / {seen = 1; if ($2 != $4) bad = 1} END {exit !(seen && !bad)}' "$tmp/err" || return 3
   awk '/^ms /{print $2}' "$tmp/err"
 }
 median() { sort -n | awk '{a[NR]=$1} END{print a[int((NR+1)/2)]}'; }
@@ -45,7 +48,7 @@ if ! "$mojo" build gpu/xdiff.mojo -o "$bin" > "$tmp/build" 2>&1; then
   fail build
 fi
 
-fz=$(run "$data/fuzz/all.cases" "$data/fuzz/all.ref") || fail "fuzz (exit $?)"
+fz=$(run "$data/fuzz/all.cases" "$data/fuzz/all.ref") || fail "fuzz (exit $?; 1 crash/timeout, 2 output differs, 3 not all cases on GPU)"
 
 # Rounds go over all corpora, so slow drift hits every corpus alike.
 declare -A ms
