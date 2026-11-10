@@ -5,3 +5,4 @@ date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-lo
 2026-11-10 18:34:53	689ef66+	keep	2.8944	4.272	4.013	132.476	1014.05	22.451	35.711	323.818	warm the GPU clock with 10 ms of input-free busy work before t0
 2026-11-10 18:46:16	2cb28bf+	keep	2.5075	5.054	4.867	150.806	300.731	27.028	25.889	295.323	group workers: 10 of 20 threadgroups (256 threads) split boxes a warp escalates (>128 rounds, >1024 diagonals); no K boundary writes
 2026-11-10 18:54:40	1498b73+	keep	2.1871	3.706	3.686	139.111	300.704	25.952	23.178	323.267	smaller device buffers: warp K slices sized by the def-mode window (cap 8192, wider boxes go to group workers), ring 2^16
+2026-11-10 18:56:42	98ed802+	keep	2.1120	3.676	3.097	149.641	300.48	24.51	22.213	324.75	copy each case's change bytes from the host buffer inside the 8 CPU workers (no separate copy phase)

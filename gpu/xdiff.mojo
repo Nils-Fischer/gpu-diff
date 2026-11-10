@@ -1009,6 +1009,7 @@ struct Job(Movable):
     var sp: UnsafePointer[List[Int32], MutUntrackedOrigin]
     var nx: UnsafePointer[Atomic[Int64], MutUntrackedOrigin]
     var chp: CP
+    var hcq: CP
     var idp: IP
     var inp: IP
     var meta: KP
@@ -1017,17 +1018,40 @@ struct Job(Movable):
 
     def __init__(
         out self, sp: UnsafePointer[List[Int32], MutUntrackedOrigin],
-        nx: UnsafePointer[Atomic[Int64], MutUntrackedOrigin], chp: CP, idp: IP, inp: IP,
+        nx: UnsafePointer[Atomic[Int64], MutUntrackedOrigin], chp: CP, hcq: CP, idp: IP, inp: IP,
         meta: KP, ordp: KP, ncase: Int,
     ):
         self.sp = sp
         self.nx = nx
         self.chp = chp
+        self.hcq = hcq
         self.idp = idp
         self.inp = inp
         self.meta = meta
         self.ordp = ordp
         self.ncase = ncase
+
+
+# Copies bytes lo..hi-1 from the GPU's host buffer, which is uncached for
+# CPU reads: wide loads wherever the alignment allows.
+@always_inline
+def copy_range(dst: CP, src: CP, lo: Int, hi: Int):
+    var i = lo
+    while i < hi and i % 16 != 0:
+        dst[i] = src[i]
+        i += 1
+    while i + 16 <= hi and i % 64 != 0:
+        (dst + i).store((src + i).load[width=16]())
+        i += 16
+    while i + 64 <= hi:
+        (dst + i).store((src + i).load[width=64]())
+        i += 64
+    while i + 16 <= hi:
+        (dst + i).store((src + i).load[width=16]())
+        i += 16
+    while i < hi:
+        dst[i] = src[i]
+        i += 1
 
 
 # One worker thread: both compactions and the build script, one case at a time.
@@ -1046,6 +1070,8 @@ def cpu_thread(arg: UnsafePointer[Job, MutAnyOrigin]) abi("C") -> UnsafePointer[
         var x1 = j.chp + m[4]
         var x2 = j.chp + m[5]
         var heur = m[6] != 0
+        copy_range(j.chp, j.hcq, m[4] - 1, m[4] + n1 + 1)
+        copy_range(j.chp, j.hcq, m[5] - 1, m[5] + n2 + 1)
         compact(x1, a, j.inp + m[2], n1, x2, n2, heur)
         compact(x2, b, j.inp + m[3], n2, x1, n1, heur)
         build_script(x1, n1, x2, n2, j.sp[c])
@@ -1227,16 +1253,7 @@ def main() raises:
     ctx.synchronize()
     var t1 = perf_counter_ns()
     var nboxes = Int(hcp[1])
-    var hcq = hchg.unsafe_ptr()
-    var nblk = nchg64 // 64
-
-    def cpy(i: Int) {imm hcq, imm chp, imm nblk}:
-        var lo = i * nblk // 8
-        var hi = (i + 1) * nblk // 8
-        for b in range(lo, hi):
-            (chp + b * 64).store((hcq + b * 64).load[width=64]())
-
-    parallelize(cpy, 8)
+    var hcq = hchg.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
     var t2 = perf_counter_ns()
 
     # Compaction and script, one case per task.
@@ -1258,7 +1275,7 @@ def main() raises:
     var nxc = Atomic[Int64](0)
     var job = Job(
         scripts.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
-        UnsafePointer(to=nxc).unsafe_origin_cast[MutUntrackedOrigin](), chp, idp, inp, meta, ordp, ncase
+        UnsafePointer(to=nxc).unsafe_origin_cast[MutUntrackedOrigin](), chp, hcq, idp, inp, meta, ordp, ncase
     )
     # parallelize uses only the 4 performance cores here; pthreads use all.
     var nth = num_physical_cores()
