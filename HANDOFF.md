@@ -161,7 +161,70 @@ the one missing law. No explicit holes or unsafe definitions were added.
 - `split_min_children` proves both child flags are always True in minimal
   mode. This includes fuel-out; it does not prove termination or split safety.
 
-Next obstacle: the global forward K dominance/reachability invariant over edit
+Forward dominance is now proved (`dom`, uncommitted on top of `42adb6d`). The
+forward iterates are pure functions `fL`, `fhi`, `flo` of the edit count j,
+because closures are affine and the invariant is needed twice per iteration.
+`dom` says: every prefix path `q` (`ppv`, may pass a file end only on edits)
+of exact cost j inside the box ends on diagonal `D` of window j, with
+`D + 2i = fhi j`, `flo j + 2k = D`, and `bb + ex q <= gn(fL j, i)`. It needs
+`z = m + 1`, `bb >= 1` and unequal heads (from the strip). Edge turn-back on
+both sides is handled (`top_d`, `top_i`, `bot_d`, `bot_i`). Not yet linked to
+`split_go`: `fstart_ok` relates `fstart` to `fnew`, but no lemma yet states
+that the `PFwd` vector equals `fL j`.
+
+Still open for `minimal`: forward soundness (each stored entry has a witness
+path of cost at most j), the backward mirror (dominance and soundness), the
+overlap check and parity lower bound, exclusion of virtual hits, fuel, and
+assembly through `go`/`prep`/`compare`.
+
+#### How to resume `minimal`
+
+Tools in `handoff/proof/`:
+
+- `expand.py` expands the macros used while writing proofs: `LN`, `LB`, `LS`,
+  `LR`, `LH`, `LT`, `LG` (list types), `LEN(`, `APP(`, `APPS(`, `REV(`, and
+  `CXP`/`CX` (the eight split parameters `ta, ha, tb, hb, n, m, z, bb`, with
+  and without `+` and types). Write a batch in macro form, then
+  `uv run python handoff/proof/expand.py < batch.bend >> PROOF.bend`.
+- `check.sh` runs `--verdict` on a copy without the `minimal` law. It must
+  print `ALL PROOFS CHECK`. `bend PROOF.bend --check-only` in the repo must
+  report only `1 TODO found` (that TODO is `minimal`).
+
+Bend lessons that cost time: `%e : P` with `e : {a == b}` turns goal `P[b]`
+into `P[a]`, so use `sy` often. A matched parameter reused in a branch needs
+`+` on the parameter. Pattern variables inside pairs cannot take `+`: pass
+them to a helper with `+` parameters. Closures are affine, so a fact needed
+twice must be a top-level lemma or a Data equality.
+
+Plan for the open steps (all costs are exact edit counts, `pc`):
+
+1. Forward soundness. For each index i of `fL j`, the stored value `v`
+   satisfies: there is a `ppv` path `q` with `pc q <= j`, `bb + ex q == v` and
+   the diagonal equation. Virtual points (past a file end) are allowed. Use
+   `kf_extension` and `sf_extend_path` for the snake part.
+2. Link to `split_go`: the vector in `PFwd` at edit count `ec` equals
+   `fL ec` (use `fstart_ok`), and `fmin`/`fmax` equal `flo`/`fhi`.
+3. Backward mirror of `dom` and soundness, for `bstart`/`bscan`.
+4. Lower bound. A path of cost C splits after exactly j = ceil(C/2) edits
+   (use `pdec`, `ppv_split`). By `dom` both halves land in the windows of
+   iteration j, so the overlap check hits at iteration <= j. If no hit occurred
+   before iteration ec, then `PLB(2ec - 1)` (odd box, forward check) or
+   `PLB(2ec)` (even box, backward check). Parity: cost is congruent to n + m
+   mod 2.
+5. At the hit: the forward point (x, y) has cost <= ec by soundness. The
+   backward point u <= x lies on the same diagonal. A path from (x, y) to the
+   end exists with cost no greater than from u (backward distance does not
+   grow forward along a diagonal; see `hdp`). Join with `lb_split`.
+6. Exclude virtual hits: a virtual forward entry on a diagonal in the
+   backward window gives a real path of cost <= 2ec - 3, against step 4.
+   Corners: (0, 0) needs ec >= 1; (n, m) needs ec = 1, D = 1, which the
+   head/tail strip excludes.
+7. Fuel: the hit comes by iteration ceil((n + m) / 2); six phases per
+   iteration fit `8(n + m + 4)`; `overlap` fuel `2ec + 6` covers the windows.
+8. Assemble through `go`/`prep`/`compare`, define `minimal` in PROOF.bend,
+   and run `bend PROOF.bend --verdict` in the repo.
+
+Former obstacle: the global forward K dominance/reachability invariant over edit
 count and the changing diagonal window. It must allow virtual points outside
 the box. A checked scratch trace using the real edge, scan and overlap helpers
 has A=[0,1], B=[2,1,3,4,5,6,7,8], n=2, m=8, z=9, bb=15. Its first three forward
