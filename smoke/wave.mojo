@@ -3,7 +3,7 @@
 from std.time import perf_counter_ns
 from std.memory import stack_allocation
 from std.bit import pop_count
-from max.gpu import block_idx, thread_idx
+from max.gpu import WARP_SIZE, block_idx, thread_idx
 from max.gpu.sync import barrier
 from max.gpu.memory import AddressSpace
 from max.gpu.primitives import warp
@@ -14,6 +14,8 @@ comptime N = 1 << 22
 comptime BLOCKS = 288
 comptime ROUNDS = 4096
 comptime ALPHA = 4
+# A warp vote gives one bit per lane: 64 lanes on AMD CDNA, 32 elsewhere.
+comptime MASK = DType.uint64 if WARP_SIZE == 64 else DType.uint32
 
 
 def wave(
@@ -23,11 +25,11 @@ def wave(
 ):
     var v0 = stack_allocation[W + 2, UInt32, address_space=AddressSpace.SHARED]()
     var v1 = stack_allocation[W + 2, UInt32, address_space=AddressSpace.SHARED]()
-    var wmax = stack_allocation[W // 32, UInt32, address_space=AddressSpace.SHARED]()
-    var wcnt = stack_allocation[W // 32, UInt32, address_space=AddressSpace.SHARED]()
+    var wmax = stack_allocation[W // WARP_SIZE, UInt32, address_space=AddressSpace.SHARED]()
+    var wcnt = stack_allocation[W // WARP_SIZE, UInt32, address_space=AddressSpace.SHARED]()
     var k = Int(thread_idx.x)
-    var lane = k % 32
-    var wid = k // 32
+    var lane = k % WARP_SIZE
+    var wid = k // WARP_SIZE
     var o = UInt32(128) + (UInt32(block_idx.x) * 4099) % (N // 2)
     v0[k + 1] = 0
     if k == 0:
@@ -51,7 +53,7 @@ def wave(
             s += 1
         nxt[k + 1] = x
         var m = warp.max(x)
-        var c = pop_count(warp.vote[DType.uint32](x > UInt32(r)))
+        var c = pop_count(warp.vote[MASK](x > UInt32(r)))
         if lane == 0:
             wmax[wid] = m
             wcnt[wid] = UInt32(c)
@@ -59,7 +61,7 @@ def wave(
         if k == 0:
             var bm: UInt32 = 0
             var bc: UInt32 = 0
-            for w in range(W // 32):
+            for w in range(W // WARP_SIZE):
                 bm = max(bm, wmax[w])
                 bc += wcnt[w]
             acc = acc * 31 + bm + bc

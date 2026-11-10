@@ -323,10 +323,28 @@ needs its return type. `UnsafePointer` and positional `p[i]` are deprecated
 (`~/mojo-smoke`, `nvcc` at `/usr/local/cuda/bin`) and run with `sbatch`
 or `srun` on `a06`.
 
+Portable warp width: use `WARP_SIZE` from `max.gpu`, never 32. It is 32 on
+NVIDIA, Apple and AMD RDNA, and 64 on AMD CDNA (gfx942). A warp vote mask
+must have one bit per lane: `warp.vote[DType.uint32]` on gfx942 crashes
+LLVM ("Cannot select AMDGPUISD::SETCC"). `wave.mojo` takes the mask type
+from `WARP_SIZE`. Module-level `comptime` values that use `WARP_SIZE` take
+the device's value inside a kernel. On the Mac, `--target-accelerator`
+`nvidia:sm_75`, `amdgpu:gfx942` and `amdgpu:gfx1100` all build; only Apple
+ran.
+
 Apple GPUs: Mojo compiles kernels to AIR for Metal. It needs macOS 15+ and
-Xcode 16+ with the Metal toolchain. Warp reductions were the last part to
-work there, so the smoke test checks them first. No `compute-sanitizer` on
-macOS: race checks stay on `cds2`.
+Xcode 16+ with the Metal toolchain. Xcode does not include the toolchain:
+`xcodebuild -downloadComponent MetalToolchain` (839 MB). Without it, the
+build stops with "Please make sure Xcode metal toolchain is installed". No
+`compute-sanitizer` on macOS: race checks stay on `cds2`.
+
+Apple result, 2026-11-10: Apple M3 (8 GPU cores), macOS 27.2, Xcode 27.0
+(27A5218g), Metal toolchain 27A5218h (metal 32023.918), mojo 1.2.0, max
+26.7.0 (same as Linux). `uv init --bare` wrote no `.python-version`, so uv
+took Python 3.13; it does not matter. The program runs without changes to
+the Metal path: shared memory, `barrier`, `warp.max` and `warp.vote` work.
+Both checksums equal Linux. Kernel time: 41.2-43.0 ms (full), 0.25 ms
+(small). The M3 is about 8x slower than the TITAN RTX here.
 
 ## Fuzz
 
