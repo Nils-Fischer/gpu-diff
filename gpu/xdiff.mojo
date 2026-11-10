@@ -7,6 +7,7 @@
 from std.sys import argv, num_physical_cores
 from std.time import perf_counter_ns
 from std.atomic import Atomic
+from std.ffi import external_call
 from std.memory import stack_allocation
 from max.algorithm import parallelize
 from max.gpu import WARP_SIZE, block_idx, thread_idx
@@ -820,6 +821,61 @@ def diff_cpu(a: IP, n1: Int, b: IP, n2: Int, need_min: Bool, c1: CP, c2: CP):
     kv.free()
 
 
+struct Job(Movable):
+    var sp: UnsafePointer[List[Int32], MutUntrackedOrigin]
+    var nx: UnsafePointer[Atomic[Int64], MutUntrackedOrigin]
+    var chp: CP
+    var idp: IP
+    var inp: IP
+    var ongpu: CP
+    var meta: KP
+    var ordp: KP
+    var ncase: Int
+
+    def __init__(
+        out self, sp: UnsafePointer[List[Int32], MutUntrackedOrigin],
+        nx: UnsafePointer[Atomic[Int64], MutUntrackedOrigin], chp: CP, idp: IP, inp: IP,
+        ongpu: CP, meta: KP, ordp: KP, ncase: Int,
+    ):
+        self.sp = sp
+        self.nx = nx
+        self.chp = chp
+        self.idp = idp
+        self.inp = inp
+        self.ongpu = ongpu
+        self.meta = meta
+        self.ordp = ordp
+        self.ncase = ncase
+
+
+# One worker thread: Myers (CPU cases), both compactions, build script.
+def cpu_thread(arg: UnsafePointer[Job, MutAnyOrigin]) abi("C") -> UnsafePointer[Job, MutAnyOrigin]:
+    ref j = arg[]
+    while True:
+        var k = Int(j.nx[].fetch_add(1))
+        if k >= j.ncase:
+            break
+        var c = j.ordp[k]
+        var m = j.meta + c * 8
+        var n1 = m[0]
+        var n2 = m[1]
+        var a = j.idp + m[2]
+        var b = j.idp + m[3]
+        var x1 = j.chp + m[4]
+        var x2 = j.chp + m[5]
+        if j.ongpu[c] == 0:
+            for i in range(-1, n1 + 1):
+                x1[i] = 0
+            for i in range(-1, n2 + 1):
+                x2[i] = 0
+            diff_cpu(a, n1, b, n2, m[7] != 0, x1, x2)
+        var heur = m[6] != 0
+        compact(x1, a, j.inp + m[2], n1, x2, n2, heur)
+        compact(x2, b, j.inp + m[3], n2, x1, n1, heur)
+        build_script(x1, n1, x2, n2, j.sp[c])
+    return arg
+
+
 def gpu_pick(n1: Int, n2: Int, need_min: Int) -> Bool:
     return False
 
@@ -1040,48 +1096,41 @@ def main() raises:
     var scripts = List[List[Int32]]()
     for _ in range(ncase):
         scripts.append(List[Int32]())
-    var sp = scripts.unsafe_ptr()
-    var nap = na.unsafe_ptr()
-    var nbp = nb.unsafe_ptr()
-    var bap = ba.unsafe_ptr()
-    var bbp = bb.unsafe_ptr()
-    var cap_ = ca.unsafe_ptr()
-    var cbp = cb.unsafe_ptr()
-    var cip = cind.unsafe_ptr()
-
-    var cmp_ = cmin.unsafe_ptr()
-
-    def work(c: Int) {imm sp, imm chp, imm idp, imm inp, imm nap, imm nbp, imm bap, imm bbp, imm cap_, imm cbp, imm cip, imm ongpu, imm cmp_}:
-        var x1 = chp + cap_[c]
-        var x2 = chp + cbp[c]
-        if ongpu[c] == 0:
-            for i in range(-1, nap[c] + 1):
-                x1[i] = 0
-            for i in range(-1, nbp[c] + 1):
-                x2[i] = 0
-            diff_cpu(idp + bap[c], nap[c], idp + bbp[c], nbp[c], cmp_[c] != 0, x1, x2)
-        var heur = cip[c] != 0
-        compact(x1, idp + bap[c], inp + bap[c], nap[c], x2, nbp[c], heur)
-        compact(x2, idp + bbp[c], inp + bbp[c], nbp[c], x1, nap[c], heur)
-        build_script(x1, nap[c], x2, nbp[c], sp[c])
-
-    # Largest cases first; one task per core takes cases from a counter.
+    # Per-case fields for the worker threads: na nb ba bb ca cb indent minimal.
+    var meta = alloc[Int](max(ncase, 1) * 8)
+    for c in range(ncase):
+        var m = meta + c * 8
+        m[0] = na[c]
+        m[1] = nb[c]
+        m[2] = ba[c]
+        m[3] = bb[c]
+        m[4] = ca[c]
+        m[5] = cb[c]
+        m[6] = cind[c]
+        m[7] = cmin[c]
+    # Largest cases first; the threads take cases from a counter.
     var order = List[Int](capacity=ncase)
     for c in range(ncase):
-        order.append(((nap[c] + nbp[c]) << 20) | c)
+        order.append(((na[c] + nb[c]) << 20) | c)
     sort(order)
-    var op = order.unsafe_ptr()
+    var ordp = alloc[Int](max(ncase, 1))
+    for k in range(ncase):
+        ordp[k] = order[ncase - 1 - k] & 0xFFFFF
     var nxc = Atomic[Int64](0)
-    var nxp = UnsafePointer(to=nxc)
-
-    def worker(w: Int) {imm work, imm nxp, imm op, imm ncase}:
-        while True:
-            var k = Int(nxp[].fetch_add(1))
-            if k >= ncase:
-                break
-            work(op[ncase - 1 - k] & 0xFFFFF)
-
-    parallelize(worker, num_physical_cores())
+    var job = Job(
+        scripts.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
+        UnsafePointer(to=nxc).unsafe_origin_cast[MutUntrackedOrigin](), chp, idp, inp, ongpu, meta, ordp, ncase
+    )
+    # parallelize uses only the 4 performance cores here; pthreads use all.
+    var nth = num_physical_cores()
+    var tids = alloc[UInt64](nth)
+    var jp = UnsafePointer(to=job)
+    for i in range(nth):
+        _ = external_call["pthread_create", Int32](tids + i, Int(0), cpu_thread, jp)
+    for i in range(nth):
+        _ = external_call["pthread_join", Int32](tids[i], Int(0))
+    _ = nxc.load()  # keep the counter and the job alive until the joins
+    _ = job.ncase
     var t3 = perf_counter_ns()
 
     var out = String()
