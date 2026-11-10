@@ -92,7 +92,7 @@ The owner's workflow for this project, verbatim:
 | `main.bend` | Full port, no `@unsafe`. `bend main.bend --check-only` prints `ALL PROOFS CHECK`. |
 | `PROOF.bend` | 13 of 14 laws proved. Only `minimal` is open, so `bend PROOF.bend` prints `SOME PROOFS FAIL` with 1 TODO. The 13 pass `--verdict` in a scratch copy of `LAWS.bend` without `minimal`. |
 | Fuzz | Runs against git's unmodified `xdiffi.c`. No mismatch so far. The larger fuzz was not run: the owner stopped the fuzzing on 2026-11-09. |
-| Benchmarks, CPU ratio, GPU | Not started. |
+| Benchmarks, CPU ratio, GPU | Done on `cds2` 2026-11-10. See "Benchmark". |
 
 Round 2 ended with `CHANGES REQUIRED` for two wording and redundancy edits. Both
 are applied word for word, and no further review round ran.
@@ -235,6 +235,99 @@ both flags True. This refutes an invariant claiming every stored entry is a
 valid in-box edit path; it is not a counterexample to the law. Backward K
 correctness, shortest overlap, fuel/split safety and assembly remain open.
 
+## Benchmark
+
+`bench/` runs `main.bend` over real file pairs against git. Done 2026-11-10 on
+`cds2` (`ssh cds2`, a university Slurm cluster lent for this project; partition
+`class2`, 1 h job limit; node `a06`: 2x Xeon Silver 4216, 64 threads, TITAN
+RTX 24 GB, CUDA 13.0). User-space tools there: Bend 2.0.40 (`~/.bend`), clang
+21.1.8 (`~/opt/llvm`), git 2.54.0 (`~/opt/git`), uv. Data in `~/gd-data`.
+
+- `bench/corpus.py`: pairs. `bun-port` (910 old `foo.zig` -> new `foo.rs` of
+  Bun PR #30412), `bun-edit` (148 files changed in place), `git-log` (2,858
+  files changed by git.git's last 1,000 non-merge commits).
+- `bench/prepare.py`: cases (full files, equal lines get equal ids, git's
+  `get_indent`, indent heuristic on), fork-tree order balanced by `core`
+  times, and the cost check against `git diff --no-index --numstat`.
+- `bench/bench.bend`: the batch driver. A perfect fork tree over the cases;
+  `gpu` makes the diff one `!` call. Times the diff only (`IO.now`).
+- `bench/core.c`: git's unmodified `xdiffi.c` on the same cases (OpenMP).
+- `bench/build.sh`, `prep.sh`, `run.sh`, `job.sh`: build, case files, one
+  corpus run, Slurm job (`sbatch bench/job.sh ~/gd-data build bun-edit:min`).
+
+Every Bend output (1 thread, 64 threads, GPU) equals `core`'s output, and in
+minimal mode every pair's cost equals `git diff --minimal` 2.54.0. git 2.43
+(the cluster's) is not minimal on 2 `bun-edit` pairs: its `xprepare.c` can
+discard lines with many matches; newer git guards that with `need_min`.
+
+Diff time, median ms (GPU and 1-thread Bend: one run after a warm-up):
+
+| corpus/mode | git e2e | core 1 | core 64 | Bend 1 | Bend 64 | Bend GPU |
+|---|---|---|---|---|---|---|
+| bun-edit min | 574 | 21 | 16 | 580 | 106 | 7,773 |
+| bun-port min | 5,686 | 6,782 | 738 | 412,340 | 34,090 | >1,200,000 |
+| bun-port def | 4,224 | 1,285 | 74 | 57,657 | 2,575 | 247,903 |
+| git-log min | 10,701 | 586 | 86 | 29,540 | 2,766 | 104,965 |
+| git-log def | 11,306 | 523 | 76 | 24,846 | 2,389 | 74,159 |
+
+Bend on 1 thread is 28-61x slower than C. 64 threads give 6-22x. The GPU is
+3-13x slower than 1 CPU thread: one lane runs one whole serial diff.
+
+GPU lane stack: the runtime gives each of the 16,384 lanes 2^11 words
+(`STAK_LEN`). `main.bend`'s non-tail recursion overflows it on cases of about
+1,500 lines or more ("memory fault (machine stack overflow?)").
+`bench/build.sh` builds `xgpu` from the emitted C with `STAK_LEN` 2^17
+(16 GiB of the GPU heap) and runs with `+RTS --gpu 22GB`.
+
+## GPU direction (decided 2026-11-10)
+
+The Bend experiment is done: a proved, git-exact port, 28-61x slower than C
+on one thread, and slower on the GPU than one CPU thread. Bend cannot express
+the fast GPU shape: no block barriers, no shared memory control, one kernel
+launch per round, an atomic per read of a `+` value. The owner chose Mojo for
+the GPU version because it targets NVIDIA, AMD and Apple GPUs from one source.
+
+The fast shape, in any language: Myers by rounds of edit cost D. In one round
+every diagonal updates in parallel from the last round, so one thread block
+takes one box, threads take diagonals, the K vectors live in shared memory,
+and a barrier ends each round. Sub-boxes after a split are independent
+blocks. Small pairs pack into one launch. Compaction and the script stay on
+the host. The output can stay git-exact: the furthest-reaching values are
+fixed by the last round, and a reduction in xdl_split's scan order picks the
+same split and the same heuristic exits.
+
+Gate for every change: output byte-equal to `bench/core.c` (git's
+`xdiffi.c`) on the corpora and the fuzz. `main.bend` and `PROOF.bend` stay as
+the proved specification. Benchmark target: beat `core` on 64 threads
+(16, 738, 74, 86 ms; see "Benchmark").
+
+Smoke test, `smoke/wave.cu` and `smoke/wave.mojo`: the same Myers-like round
+kernel (snake over ids in global memory, shared K vector, barrier, warp max,
+warp vote, block max; 288 blocks x 4096 rounds). Results on `a06`:
+
+- Checksums equal: 10739682917345485952. Small variant (8 blocks x 64
+  rounds): 8820936654735281453.
+- CUDA 13.0 `nvcc -O3 -arch=sm_75`: 4.93 ms. Mojo 1.2.0 with max 26.7.0:
+  5.19-5.42 ms.
+- `compute-sanitizer` racecheck and memcheck: 0 hazards, 0 errors on both
+  (small variant). They instrument Mojo kernels.
+
+Mojo notes: the GPU library is in the `max` package, not in `mojo`
+(`uv add mojo max`, 1.1 GB). Imports: `max.gpu`, `max.gpu.sync.barrier`,
+`max.gpu.memory.AddressSpace`, `max.gpu.primitives.warp`,
+`max.gpu.host.DeviceContext`, `std.memory.stack_allocation`,
+`std.bit.pop_count`. `out` is a keyword. `warp.vote[DType.uint32](pred)`
+needs its return type. `UnsafePointer` and positional `p[i]` are deprecated
+(use `Pointer`, `p[unsafe_offset=i]`). A build without a GPU needs
+`--target-accelerator nvidia:sm_75`. On `cds2`, build on the login node
+(`~/mojo-smoke`, `nvcc` at `/usr/local/cuda/bin`) and run with `sbatch`
+or `srun` on `a06`.
+
+Apple GPUs: Mojo compiles kernels to AIR for Metal. It needs macOS 15+ and
+Xcode 16+ with the Metal toolchain. Warp reductions were the last part to
+work there, so the smoke test checks them first. No `compute-sanitizer` on
+macOS: race checks stay on `cds2`.
+
 ## Fuzz
 
 ```sh
@@ -309,7 +402,7 @@ The corpus directory holds files named `c.<seed>.<profile>.txt` from
    the split loop ends within its fuel and never returns a corner, and the
    assembly through `go`. Report it as open if it does not close.
 2. Optional: close the `dedent 23` gap and run the larger fuzz.
-3. `mediaserver` has no NVIDIA GPU or CUDA. GPU work needs another machine.
+3. `mediaserver` has no NVIDIA GPU or CUDA. Use `cds2` (see "Benchmark").
 4. Performance: emit C, count `term_keep`, `ctr_take`, and `rfc_seal` in our
    defs, add a batch fork over file pairs, and measure 1 thread against all
    cores. Use `!` for the GPU.
