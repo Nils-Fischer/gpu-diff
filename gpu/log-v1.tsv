@@ -1,0 +1,11 @@
+date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-log/def	git-log/min	fuzz	note
+2026-11-10 17:15:30	aa9795c	keep	3.9618	24.368	26.832	362.41	486.849	219.391	233.842	2472.534	baseline: one block of 256 threads per box, level by level; host compaction
+2026-11-10 17:22:36	7886a69+	keep	2.6830	14.352	14.649	345.317	473.976	127.431	130.207	1137.763	host works on cached copies of ids and chg (host buffers are uncached for CPU reads)
+2026-11-10 17:24:02	9aafd05+	keep	2.3411	12.838	13.807	267.319	385.768	115.993	118.853	958.49	box lists in cached raw arrays, wide stores/loads to host buffers, BW=16
+2026-11-10 17:28:09	9d7853d+	drop	2.3678	13.688	13.828	268.453	388.919	115.326	118.358	841.816	compaction: one task per core, cases from an atomic counter
+2026-11-10 17:32:32	8f7f126+	keep	0.5648	1.57	1.351	85.232	413.852	24.247	27.394	789.154	port xdl_split/xdl_recs_cmp to the CPU; all cases on CPU workers (gpu_pick false), skip GPU setup when unused
+2026-11-10 17:33:43	fe58d0e+	keep	0.5439	1.378	1.346	79.99	403.587	24.199	27.36	295.999	CPU workers take cases largest first from an atomic counter
+2026-11-10 17:35:32	f05b412+	keep	0.5010	1.112	1.101	78.544	390.659	23.932	26.927	294.229	no GPU buffers or zero pass when no case goes to the GPU; workers zero their own chg
+2026-11-10 17:36:46	1f545e8+	keep	0.2904	0.602	0.596	78.443	392.633	7.728	10.744	232.216	compaction skips runs of empty groups in both files with 16-byte loads
+2026-11-10 17:37:53	d980e8d+	drop	0.2858	0.589	0.581	84.676	411.831	6.961	10.048	239.198	snakes and box trimming compare 8 ids at a time after a scalar first check
+2026-11-10 17:41:06	e73f3f7+	keep	0.2491	0.57	0.636	57.899	277.034	6.698	9.384	163.336	CPU work on 8 pthreads (parallelize only runs 4 tasks at once on M3)

@@ -358,8 +358,9 @@ run on the host, one case per CPU task.
 The owner's rule: output byte-equal to git's `xdiffi.c` makes a result valid.
 Nothing else is a gate.
 
-- `gpu/prep.sh` (once): builds `build/core` (OpenMP through Homebrew libomp)
-  and `build/oracle`, writes `<corpus>/<mode>.ref`, makes
+- `gpu/prep.sh` (once): builds `build/core_fair` from `gpu/core.c`
+  (OpenMP through Homebrew libomp) and `build/oracle`, writes
+  `<corpus>/<mode>.ref`, makes
   `~/gd-data/fuzz/all.cases` (11,090 cases: `fuzz/run.sh`'s profiles for seeds
   1-10, plus 200 `hx` cases for seeds 11-12), and writes core's median ms to
   `~/gd-data/core.tsv`. The corpus `.cases` files are copies from
@@ -373,10 +374,26 @@ Nothing else is a gate.
 - stderr of `build/xdiff_mojo` has a stats line (levels, boxes, GPU, copy and
   host ms) to show where the time goes.
 
-Baseline, Apple M3, core on 8 threads: score 3.96. bun-port min 487 ms
-(core 420), bun-port def 362 (76), git-log 219-234 (72-74), bun-edit 24-27
-(3). Visible costs: host compaction takes 111 ms on git-log, more than all
-of core. bun-edit is about 20 ms of fixed cost (11 levels, one sync each).
+Fair baseline: `bench/core.c` also times one malloc per line to build fake
+records (`xdl_prepare_env`), which is harness cost, not git's algorithm. On
+git-log that was 72 of 72 ms on 8 threads. `gpu/core.c` is the same program
+with the records built before the timer and ms with three decimals. Its
+medians on 8 threads: bun-edit 0.93/0.91 ms, bun-port 68.9/402, git-log
+9.5/14.1, fuzz 224. `gpu/log-v1.tsv` holds the round-1 scores against the
+old baseline. Do not compare them with `gpu/log.tsv`.
+
+Round 1 (a subagent, 9 attempts, old score 3.96 to 0.249): the program now
+runs every case on the CPU, on 8 pthreads. The GPU path is still in the file
+behind `gpu_pick()`, which returns False. Against `core_fair` the score is
+0.680: bun-edit 0.61/0.56 ms, bun-port 56.5/287, git-log 6.4/8.8. Findings:
+- CPU reads of `enqueue_create_host_buffer` memory are uncached: about 5.5
+  ns per byte read. Copy to `alloc` memory, or read 16 bytes or more at once.
+- `parallelize` runs at most 4 tasks at once (the 4 performance cores).
+  `external_call["pthread_create"]` uses all 8.
+- On the GPU, each level costs about 250 µs of launch and sync, and a box's
+  work is serial along the edit cost. The CPU port won on every corpus.
+- Compaction time was the loop over each line. A SIMD skip over unchanged
+  runs cut it from 64 to 1.6 ms (git-log, one thread).
 
 ## Fuzz
 
