@@ -1,2 +1,3 @@
 date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-log/def	git-log/min	fuzz	note
 2026-11-10 17:49:05	3795009+	keep	6.0992	11.963	12.99	267.345	386.593	98.79	101.881	755.981	GPU baseline: every case on the old level-by-level GPU path
+2026-11-10 18:06:57	d3ef4d0+	keep	3.3652	5.586	6.217	116.356	866.616	33.083	39.362	325.807	persistent kernel: warp per box, device queue (atomics), K in threadgroup memory when it fits
