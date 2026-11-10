@@ -7,3 +7,4 @@ date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-lo
 2026-11-10 17:33:43	fe58d0e+	keep	0.5439	1.378	1.346	79.99	403.587	24.199	27.36	295.999	CPU workers take cases largest first from an atomic counter
 2026-11-10 17:35:32	f05b412+	keep	0.5010	1.112	1.101	78.544	390.659	23.932	26.927	294.229	no GPU buffers or zero pass when no case goes to the GPU; workers zero their own chg
 2026-11-10 17:36:46	1f545e8+	keep	0.2904	0.602	0.596	78.443	392.633	7.728	10.744	232.216	compaction skips runs of empty groups in both files with 16-byte loads
+2026-11-10 17:37:53	d980e8d+	drop	0.2858	0.589	0.581	84.676	411.831	6.961	10.048	239.198	snakes and box trimming compare 8 ids at a time after a scalar first check
