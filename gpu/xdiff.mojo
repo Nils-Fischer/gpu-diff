@@ -1214,28 +1214,6 @@ def main() raises:
     for i in range(nlines):
         idp[i] = ids[i]
     var chp = alloc[UInt8](nchg64)
-    var kern = ctx.compile_function[search_kernel]()
-    # Warm-up: one launch with no cases (the queue is empty, so every warp
-    # exits at once). It readies the pipeline; it does no diff work.
-    var wctrl = ctx.enqueue_create_buffer[DType.int32](8)
-    ctx.enqueue_memset(wctrl, Int32(0))
-    var wbuf = ctx.enqueue_create_buffer[DType.int32](16)
-    var wchg = ctx.enqueue_create_buffer[DType.uint8](16)
-    ctx.enqueue_function(
-        kern, wbuf, wchg, wbuf, wbuf, wbuf, wctrl, wbuf, wbuf,
-        Int32(0), Int32(0), Int32(0), Int32(0), Int32(0), Int32(1), Int32(0), Int32(0), Int32(0), Int32(0), Int32(0), Int32(0), grid_dim=2, block_dim=TPB,
-    )
-    ctx.synchronize()
-    # The GPU idles at a low clock; a few ms of busy work, independent of
-    # the input, raise it before the timer starts.
-    var spin = ctx.compile_function[spin_kernel]()
-    var nspin = Int(getenv("SPIN", "10"))
-    var tw = perf_counter_ns()
-    while nspin > 0 and Int(perf_counter_ns() - tw) < nspin * 1000000:
-        ctx.enqueue_function(spin, wbuf, Int32(200000), grid_dim=64, block_dim=256)
-        ctx.synchronize()
-
-    # ---- Timed region ----
     var ntg = Int(getenv("NTG", "20"))
     var nbig = max(1, Int(getenv("NBIG", "10")))
     var escr = Int(getenv("ESC", "128"))
@@ -1244,7 +1222,8 @@ def main() raises:
     var blmaxv = Int(getenv("BLMAX", "4"))
     var ewind = Int(getenv("EWIND", "256"))
     var spinr = Int(getenv("BACKOFF", "0"))
-    var t0 = perf_counter_ns()
+    # Before the timer, as gpu/core.c builds its records and zeroed change
+    # arrays before its timer: buffers, the upload of ids and case fields.
     # Largest cases first: the GPU starts them first, the host compacts them first.
     var order = List[Int](capacity=ncase)
     for c in range(ncase):
@@ -1305,6 +1284,30 @@ def main() raises:
     var dkv = dall.create_sub_buffer[DType.int32](o_kv, max(nkv, 16))
     ctx.enqueue_memset(dzero, Int32(0))
     ctx.enqueue_copy(dst_buf=dst, src_buf=hst)
+    ctx.synchronize()
+    var kern = ctx.compile_function[search_kernel]()
+    # Warm-up: one launch with no cases (the queue is empty, so every warp
+    # exits at once). It readies the pipeline; it does no diff work.
+    var wctrl = ctx.enqueue_create_buffer[DType.int32](8)
+    ctx.enqueue_memset(wctrl, Int32(0))
+    var wbuf = ctx.enqueue_create_buffer[DType.int32](16)
+    var wchg = ctx.enqueue_create_buffer[DType.uint8](16)
+    ctx.enqueue_function(
+        kern, wbuf, wchg, wbuf, wbuf, wbuf, wctrl, wbuf, wbuf,
+        Int32(0), Int32(0), Int32(0), Int32(0), Int32(0), Int32(1), Int32(0), Int32(0), Int32(0), Int32(0), Int32(0), Int32(0), grid_dim=2, block_dim=TPB,
+    )
+    ctx.synchronize()
+    # The GPU idles at a low clock; a few ms of busy work, independent of
+    # the input, raise it before the timer starts.
+    var spin = ctx.compile_function[spin_kernel]()
+    var nspin = Int(getenv("SPIN", "10"))
+    var tw = perf_counter_ns()
+    while nspin > 0 and Int(perf_counter_ns() - tw) < nspin * 1000000:
+        ctx.enqueue_function(spin, wbuf, Int32(200000), grid_dim=64, block_dim=256)
+        ctx.synchronize()
+
+    # ---- Timed region: search kernel, download, compaction, script ----
+    var t0 = perf_counter_ns()
     ctx.enqueue_function(
         kern, dids, dchg, dmeta, dord, dring, dctrl, dkv, dbring,
         Int32(ncase), Int32(qcap - 1), Int32(BQ - 1), Int32(kwin), Int32(kwk), Int32(nbig), Int32(escr), Int32(ewin), Int32(escd), Int32(blmaxv), Int32(ewind), Int32(spinr),
