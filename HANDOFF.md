@@ -90,7 +90,7 @@ The owner's workflow for this project, verbatim:
 |---|---|
 | `LAWS.bend`, `SPEC.bend` | 14 laws, all type-check, all open. Two review rounds done. |
 | `main.bend` | Full port, no `@unsafe`. `bend main.bend --check-only` prints `ALL PROOFS CHECK`. |
-| `PROOF.bend` | 6 of 14 laws proved: the four `indent_*`, `compare_fuel_enough`, `compare_aligned`. The other 8 are open, so `bend PROOF.bend` prints `SOME PROOFS FAIL`. The six pass `--verdict` in a scratch copy of `LAWS.bend` that keeps only those six. |
+| `PROOF.bend` | 13 of 14 laws proved. Only `minimal` is open, so `bend PROOF.bend` prints `SOME PROOFS FAIL` with 1 TODO. The 13 pass `--verdict` in a scratch copy of `LAWS.bend` without `minimal`. |
 | Fuzz | Runs against git's unmodified `xdiffi.c`. No mismatch so far. The larger fuzz was not run: the owner stopped the fuzzing on 2026-11-09. |
 | Benchmarks, CPU ratio, GPU | Not started. |
 
@@ -126,6 +126,19 @@ or weakened.
   oracle prints `0 0` for both status flags.
 - `get_indent` is not in the differential: the fuzz passes indents directly.
   Its four laws pin it, and review round 1 checked those laws against C.
+
+## Proof notes
+
+- `depth_of` used a fuel of 48, so a file over 2^48 lines lost table entries and
+  `compact_preserves` was false. The fuel is now `n`. Behaviour on real inputs
+  does not change, because the loop stops at `cap >= n`.
+- Closures are affine, so a fact that a loop needs at each step must be `Data`.
+  The table fact is one equality of a `TW` record (`W`, `TabW`), and the slide
+  invariant is `J`.
+- A `+` on a pattern inside a pair fails. Bind plainly and pass to a helper with
+  `+` parameters.
+- `%e : P` turns `P[b]` into `P[a]` for `e : {a == b}`. A match on a neutral
+  argument may need every constructor listed.
 
 ## Fuzz
 
@@ -192,9 +205,8 @@ The corpus directory holds files named `c.<seed>.<profile>.txt` from
 
 ## Next steps, in order
 
-1. Finish `PROOF.bend`, one def per law, with `minimal` last. Open:
-   `build_faithful`, `compact_preserves`, `replays`, `well_formed`,
-   `block_added`, `block_removed`, `indent_keeps_cost`, `minimal`.
+1. Prove `minimal` in `PROOF.bend`. It needs Myers' middle-snake correctness
+   over the biased K lists. Report it as open if it does not close.
 2. Optional: close the `dedent 23` gap and run the larger fuzz.
 3. `mediaserver` has no NVIDIA GPU or CUDA. GPU work needs another machine.
 4. Performance: emit C, count `term_keep`, `ctr_take`, and `rfc_seal` in our
