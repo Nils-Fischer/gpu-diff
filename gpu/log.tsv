@@ -3,3 +3,4 @@ date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-lo
 2026-11-10 17:22:36	7886a69+	keep	2.6830	14.352	14.649	345.317	473.976	127.431	130.207	1137.763	host works on cached copies of ids and chg (host buffers are uncached for CPU reads)
 2026-11-10 17:24:02	9aafd05+	keep	2.3411	12.838	13.807	267.319	385.768	115.993	118.853	958.49	box lists in cached raw arrays, wide stores/loads to host buffers, BW=16
 2026-11-10 17:28:09	9d7853d+	drop	2.3678	13.688	13.828	268.453	388.919	115.326	118.358	841.816	compaction: one task per core, cases from an atomic counter
+2026-11-10 17:32:32	8f7f126+	keep	0.5648	1.57	1.351	85.232	413.852	24.247	27.394	789.154	port xdl_split/xdl_recs_cmp to the CPU; all cases on CPU workers (gpu_pick false), skip GPU setup when unused

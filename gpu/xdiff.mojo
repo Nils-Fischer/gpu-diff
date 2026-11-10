@@ -553,6 +553,259 @@ def bogosqrt(n: Int) -> Int:
     return i
 
 
+# ---- Host: the Myers split (xdl_split, xdl_recs_cmp) for cases on the CPU ----
+
+comptime IP = UnsafePointer[Int32, MutUntrackedOrigin]
+comptime KP = UnsafePointer[Int, MutUntrackedOrigin]
+comptime CP = UnsafePointer[UInt8, MutUntrackedOrigin]
+comptime HUGE = 9223372036854775807
+
+
+def split_cpu(
+    a: IP, b: IP, off1: Int, lim1: Int, off2: Int, lim2: Int,
+    kvdf: KP, kvdb: KP, need_min: Bool, mxcost: Int,
+    mut si1: Int, mut si2: Int, mut min_lo: Bool, mut min_hi: Bool,
+):
+    var dmin = off1 - lim2
+    var dmax = lim1 - off2
+    var fmid = off1 - off2
+    var bmid = lim1 - lim2
+    var odd = ((fmid - bmid) & 1) != 0
+    var fmin = fmid
+    var fmax = fmid
+    var bmin = bmid
+    var bmax_ = bmid
+    kvdf[fmid] = off1
+    kvdb[bmid] = lim1
+    var ec = 0
+    while True:
+        ec += 1
+        var got_snake = False
+        if fmin > dmin:
+            fmin -= 1
+            kvdf[fmin - 1] = -1
+        else:
+            fmin += 1
+        if fmax < dmax:
+            fmax += 1
+            kvdf[fmax + 1] = -1
+        else:
+            fmax -= 1
+        var d = fmax
+        while d >= fmin:
+            var i1: Int
+            if kvdf[d - 1] >= kvdf[d + 1]:
+                i1 = kvdf[d - 1] + 1
+            else:
+                i1 = kvdf[d + 1]
+            var prev1 = i1
+            var i2 = i1 - d
+            while i1 < lim1 and i2 < lim2 and a[i1] == b[i2]:
+                i1 += 1
+                i2 += 1
+            if i1 - prev1 > SNAKE_CNT:
+                got_snake = True
+            kvdf[d] = i1
+            if odd and bmin <= d and d <= bmax_ and kvdb[d] <= i1:
+                si1 = i1
+                si2 = i2
+                min_lo = True
+                min_hi = True
+                return
+            d -= 2
+
+        if bmin > dmin:
+            bmin -= 1
+            kvdb[bmin - 1] = HUGE
+        else:
+            bmin += 1
+        if bmax_ < dmax:
+            bmax_ += 1
+            kvdb[bmax_ + 1] = HUGE
+        else:
+            bmax_ -= 1
+        d = bmax_
+        while d >= bmin:
+            var i1: Int
+            if kvdb[d - 1] < kvdb[d + 1]:
+                i1 = kvdb[d - 1]
+            else:
+                i1 = kvdb[d + 1] - 1
+            var prev1 = i1
+            var i2 = i1 - d
+            while i1 > off1 and i2 > off2 and a[i1 - 1] == b[i2 - 1]:
+                i1 -= 1
+                i2 -= 1
+            if prev1 - i1 > SNAKE_CNT:
+                got_snake = True
+            kvdb[d] = i1
+            if not odd and fmin <= d and d <= fmax and i1 <= kvdf[d]:
+                si1 = i1
+                si2 = i2
+                min_lo = True
+                min_hi = True
+                return
+            d -= 2
+
+        if need_min:
+            continue
+
+        if got_snake and ec > HEUR_MIN:
+            var best = 0
+            d = fmax
+            while d >= fmin:
+                var dd = d - fmid if d > fmid else fmid - d
+                var i1 = kvdf[d]
+                var i2 = i1 - d
+                var v = (i1 - off1) + (i2 - off2) - dd
+                if (
+                    v > K_HEUR * ec and v > best
+                    and off1 + SNAKE_CNT <= i1 and i1 < lim1
+                    and off2 + SNAKE_CNT <= i2 and i2 < lim2
+                ):
+                    var k = 1
+                    while a[i1 - k] == b[i2 - k]:
+                        if k == SNAKE_CNT:
+                            best = v
+                            si1 = i1
+                            si2 = i2
+                            break
+                        k += 1
+                d -= 2
+            if best > 0:
+                min_lo = True
+                min_hi = False
+                return
+
+            best = 0
+            d = bmax_
+            while d >= bmin:
+                var dd = d - bmid if d > bmid else bmid - d
+                var i1 = kvdb[d]
+                var i2 = i1 - d
+                var v = (lim1 - i1) + (lim2 - i2) - dd
+                if (
+                    v > K_HEUR * ec and v > best
+                    and off1 < i1 and i1 <= lim1 - SNAKE_CNT
+                    and off2 < i2 and i2 <= lim2 - SNAKE_CNT
+                ):
+                    var k = 0
+                    while a[i1 + k] == b[i2 + k]:
+                        if k == SNAKE_CNT - 1:
+                            best = v
+                            si1 = i1
+                            si2 = i2
+                            break
+                        k += 1
+                d -= 2
+            if best > 0:
+                min_lo = False
+                min_hi = True
+                return
+
+        if ec >= mxcost:
+            var fbest = -1
+            var fbest1 = -1
+            d = fmax
+            while d >= fmin:
+                var i1 = min(kvdf[d], lim1)
+                var i2 = i1 - d
+                if lim2 < i2:
+                    i1 = lim2 + d
+                    i2 = lim2
+                if fbest < i1 + i2:
+                    fbest = i1 + i2
+                    fbest1 = i1
+                d -= 2
+            var bbest = HUGE
+            var bbest1 = HUGE
+            d = bmax_
+            while d >= bmin:
+                var i1 = max(off1, kvdb[d])
+                var i2 = i1 - d
+                if i2 < off2:
+                    i1 = off2 + d
+                    i2 = off2
+                if i1 + i2 < bbest:
+                    bbest = i1 + i2
+                    bbest1 = i1
+                d -= 2
+            if (lim1 + lim2) - bbest < fbest - (off1 + off2):
+                si1 = fbest1
+                si2 = fbest - fbest1
+                min_lo = True
+                min_hi = False
+            else:
+                si1 = bbest1
+                si2 = bbest - bbest1
+                min_lo = False
+                min_hi = True
+            return
+
+
+# xdl_recs_cmp with an explicit stack (worker threads have small stacks).
+# Boxes are disjoint, so the order they run in does not change the result.
+def recs_cmp(
+    a: IP, b: IP, n1: Int, n2: Int, kvdf: KP, kvdb: KP, need_min: Bool,
+    mxcost: Int, c1: CP, c2: CP,
+):
+    var st = List[Int](capacity=64)
+    st.append(0)
+    st.append(n1)
+    st.append(0)
+    st.append(n2)
+    st.append(Int(need_min))
+    while len(st) > 0:
+        var nm = st.pop() != 0
+        var lim2 = st.pop()
+        var off2 = st.pop()
+        var lim1 = st.pop()
+        var off1 = st.pop()
+        while off1 < lim1 and off2 < lim2 and a[off1] == b[off2]:
+            off1 += 1
+            off2 += 1
+        while off1 < lim1 and off2 < lim2 and a[lim1 - 1] == b[lim2 - 1]:
+            lim1 -= 1
+            lim2 -= 1
+        if off1 == lim1:
+            for i in range(off2, lim2):
+                c2[i] = 1
+        elif off2 == lim2:
+            for i in range(off1, lim1):
+                c1[i] = 1
+        else:
+            var si1 = 0
+            var si2 = 0
+            var lo = False
+            var hi = False
+            split_cpu(a, b, off1, lim1, off2, lim2, kvdf, kvdb, nm, mxcost, si1, si2, lo, hi)
+            st.append(si1)
+            st.append(lim1)
+            st.append(si2)
+            st.append(lim2)
+            st.append(Int(hi))
+            st.append(off1)
+            st.append(si1)
+            st.append(off2)
+            st.append(si2)
+            st.append(Int(lo))
+
+
+# Runs xdl_do_diff's Myers part for one case on the CPU.
+def diff_cpu(a: IP, n1: Int, b: IP, n2: Int, need_min: Bool, c1: CP, c2: CP):
+    var nd = n1 + n2 + 3
+    var kv = alloc[Int](2 * nd + 2)
+    var kvdf = kv + (n2 + 1)
+    var kvdb = kv + (nd + n2 + 1)
+    var mxcost = max(256, bogosqrt(nd))
+    recs_cmp(a, b, n1, n2, kvdf, kvdb, need_min, mxcost, c1, c2)
+    kv.free()
+
+
+def gpu_pick(n1: Int, n2: Int, need_min: Int) -> Bool:
+    return False
+
+
 def main() raises:
     var args = argv()
     var f = open(String(args[1]), "r")
@@ -635,19 +888,23 @@ def main() raises:
 
     # ---- Timed region ----
     var t0 = perf_counter_ns()
-    var dids = ctx.enqueue_create_buffer[DType.int32](max(nlines, 1))
-    var dchg = ctx.enqueue_create_buffer[DType.uint8](nchg64)
-    ctx.enqueue_copy(dst_buf=dids, src_buf=hids)
-    ctx.enqueue_copy(dst_buf=dchg, src_buf=hchg)
-
+    for i in range(0, nchg64, 64):
+        (chp + i).store(SIMD[DType.uint8, 64](0))
     # Box lists live in cached host memory; the host buffers only take
     # wide writes (boxes) and wide reads (results).
     var ccap = max(ncase, 1)
     var cur = alloc[Int32](ccap * BW)
     var ncap = 0
     var nxt = alloc[Int32](1)
+    # Which cases the GPU splits; the CPU workers do the others.
+    var ongpu = alloc[UInt8](max(ncase, 1))
+    var nbox = 0
     for c in range(ncase):
-        var p = cur + c * BW
+        ongpu[c] = 1 if gpu_pick(na[c], nb[c], cmin[c]) else 0
+        if ongpu[c] == 0:
+            continue
+        var p = cur + nbox * BW
+        nbox += 1
         p[0] = Int32(ba[c])
         p[1] = Int32(bb[c])
         p[2] = Int32(ca[c])
@@ -660,7 +917,12 @@ def main() raises:
         p[9] = Int32(max(256, bogosqrt(na[c] + nb[c] + 3)))
         for k in range(10, BW):
             p[k] = 0
-    var nbox = ncase
+    var ngpu = nbox
+    var dids = ctx.enqueue_create_buffer[DType.int32](max(nlines, 1) if ngpu > 0 else 1)
+    var dchg = ctx.enqueue_create_buffer[DType.uint8](nchg64 if ngpu > 0 else 1)
+    if ngpu > 0:
+        ctx.enqueue_copy(dst_buf=dids, src_buf=hids)
+        ctx.enqueue_copy(dst_buf=dchg, src_buf=hchg)
     var cap = 0
     var kvcap = 0
     var hbox = ctx.enqueue_create_host_buffer[DType.int32](1)
@@ -741,8 +1003,9 @@ def main() raises:
         ncap = tc
         nbox = m
     var t1 = perf_counter_ns()
-    ctx.enqueue_copy(dst_buf=hchg, src_buf=dchg)
-    ctx.synchronize()
+    if ngpu > 0:
+        ctx.enqueue_copy(dst_buf=hchg, src_buf=dchg)
+        ctx.synchronize()
     var hcq = hchg.unsafe_ptr()
     var nblk = nchg64 // 64
 
@@ -750,9 +1013,10 @@ def main() raises:
         var lo = i * nblk // 8
         var hi = (i + 1) * nblk // 8
         for b in range(lo, hi):
-            (chp + b * 64).store((hcq + b * 64).load[width=64]())
+            (chp + b * 64).store((hcq + b * 64).load[width=64]() | (chp + b * 64).load[width=64]())
 
-    parallelize(cpy, 8)
+    if ngpu > 0:
+        parallelize(cpy, 8)
     var t2 = perf_counter_ns()
 
     # Compaction and script, one case per task.
@@ -768,9 +1032,13 @@ def main() raises:
     var cbp = cb.unsafe_ptr()
     var cip = cind.unsafe_ptr()
 
-    def work(c: Int) {imm sp, imm chp, imm idp, imm inp, imm nap, imm nbp, imm bap, imm bbp, imm cap_, imm cbp, imm cip}:
+    var cmp_ = cmin.unsafe_ptr()
+
+    def work(c: Int) {imm sp, imm chp, imm idp, imm inp, imm nap, imm nbp, imm bap, imm bbp, imm cap_, imm cbp, imm cip, imm ongpu, imm cmp_}:
         var x1 = chp + cap_[c]
         var x2 = chp + cbp[c]
+        if ongpu[c] == 0:
+            diff_cpu(idp + bap[c], nap[c], idp + bbp[c], nbp[c], cmp_[c] != 0, x1, x2)
         var heur = cip[c] != 0
         compact(x1, idp + bap[c], inp + bap[c], nap[c], x2, nbp[c], heur)
         compact(x2, idp + bbp[c], inp + bbp[c], nbp[c], x1, nap[c], heur)
