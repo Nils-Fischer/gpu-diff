@@ -494,6 +494,15 @@ def search_kernel(
             _ = Atomic.fetch_add(ctrl + 2, Int32(-1))
 
 
+# Busy work with no input: it brings the GPU clock up before the timer.
+def spin_kernel(dst: DP, n: Int32):
+    var x = Int32(thread_idx.x)
+    for _ in range(n):
+        x = x * 1664525 + 1013904223
+    if x == 7:
+        dst[0] = x
+
+
 # ---- Host: compaction (xdl_change_compact) and xdl_build_script ----
 
 @fieldwise_init
@@ -885,6 +894,14 @@ def main() raises:
         Int32(0), Int32(0), Int32(0), grid_dim=1, block_dim=TPB,
     )
     ctx.synchronize()
+    # The GPU idles at a low clock; a few ms of busy work, independent of
+    # the input, raise it before the timer starts.
+    var spin = ctx.compile_function[spin_kernel]()
+    var nspin = Int(getenv("SPIN", "10"))
+    var tw = perf_counter_ns()
+    while nspin > 0 and Int(perf_counter_ns() - tw) < nspin * 1000000:
+        ctx.enqueue_function(spin, wbuf, Int32(200000), grid_dim=64, block_dim=256)
+        ctx.synchronize()
 
     # ---- Timed region ----
     var ntg = Int(getenv("NTG", "32"))
