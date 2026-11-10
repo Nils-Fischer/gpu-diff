@@ -4428,8 +4428,8 @@ def Laws.block_removed(f, p, q, r):
 
 # minimal: edit paths
 # -------------------
-# An edit path is a list of steps. List<&2, Bool>(c, A, B) says that every path from
-# A to B costs c or more. Laws.minimal stays open until compare gives List<&2, Bool>.
+# An edit path is a list of steps. PLB(c, A, B) says that every path from
+# A to B costs c or more. Laws.minimal stays open until compare gives PLB.
 
 type Step is Data:
   SD{}
@@ -5003,3 +5003,505 @@ def lb_split(+c1: Nat, +c2: Nat, +a1: List<&2, Nat>, +b1: List<&2, Nat>, +a2: Li
 def path_join(+p1: List<&2, Step>, +p2: List<&2, Step>, +a1: List<&2, Nat>, +a2: List<&2, Nat>, +b1: List<&2, Nat>, +b2: List<&2, Nat>, +e1: {pv(p1, a1, b1) == True{} : Bool}, +e2: {pv(p2, a2, b2) == True{} : Bool}) ->
   {pv(List.append(&2, Step, p1, p2), List.append(&2, Nat, a1, a2), List.append(&2, Nat, b1, b2)) == True{} : Bool} & {pc(List.append(&2, Step, p1, p2)) == Nat.add(pc(p1), pc(p2)) : Nat}:
   (pv_app(p1, p2, a1, a2, b1, b2, e1, e2), pc_app(p1, p2))
+
+# Stage 3 foundations: a forward snake is the longest matching segment
+# --------------------------------------------------------------------
+# sf_len removes only the accumulator from slide_f. sf_match describes
+# the table entries it visits. The next lemmas do not assume a K-vector
+# invariant or that a table read is inside a file.
+
+def sf_eq(+ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +x: Nat, +y: Nat) -> Bool:
+  Nat.is_eq(Xd.tree_get(ta, ha, x), Xd.tree_get(tb, hb, y))
+
+def sf_len(r: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +x: Nat, +y: Nat, eq: Bool) -> Nat:
+  match r eq:
+    case 0n _:
+      0n
+    case 1n+p False{}:
+      0n
+    case 1n+p True{}:
+      1n+sf_len(p, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n), sf_eq(ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n)))
+
+def sf_match(l: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +x: Nat, +y: Nat) -> Bool:
+  match l:
+    case 0n:
+      True{}
+    case 1n+p:
+      Bool.and(sf_eq(ta, ha, tb, hb, x, y), sf_match(p, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n)))
+
+def sf_acc(+r: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +x: Nat, +y: Nat, +k: Nat, eq: Bool) ->
+  {Xd.slide_f(r, ta, ha, tb, hb, x, y, k, eq) == Nat.add(k, sf_len(r, ta, ha, tb, hb, x, y, eq)) : Nat}:
+  match r eq:
+    case 0n True{}:
+      sy(Nat, Nat.add(k, 0n), k, add_zero(k))
+    case 0n False{}:
+      sy(Nat, Nat.add(k, 0n), k, add_zero(k))
+    case 1n+p False{}:
+      sy(Nat, Nat.add(k, 0n), k, add_zero(k))
+    case 1n+p True{}:
+      +l = sf_len(p, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n), sf_eq(ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n)))
+      Equal.trans(Nat, Xd.slide_f(p, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n), Nat.add(k, 1n), sf_eq(ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n))), Nat.add(Nat.add(k, 1n), l), Nat.add(k, 1n+l),
+        sf_acc(p, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n), Nat.add(k, 1n), sf_eq(ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n))), add_one_left(k, l))
+
+def sf_bound(r: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +x: Nat, +y: Nat, eq: Bool) ->
+  {Nat.is_le(sf_len(r, ta, ha, tb, hb, x, y, eq), r) == True{} : Bool}:
+  match r eq:
+    case 0n True{}:
+      {==}
+    case 0n False{}:
+      {==}
+    case 1n+p False{}:
+      {==}
+    case 1n+p True{}:
+      sf_bound(p, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n), sf_eq(ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n)))
+
+def sf_matches(+r: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +x: Nat, +y: Nat, eq: Bool, he: {sf_eq(ta, ha, tb, hb, x, y) == eq : Bool}) ->
+  {sf_match(sf_len(r, ta, ha, tb, hb, x, y, eq), ta, ha, tb, hb, x, y) == True{} : Bool}:
+  match r eq:
+    case 0n True{}:
+      {==}
+    case 0n False{}:
+      {==}
+    case 1n+p False{}:
+      {==}
+    case 1n+p True{}:
+      and_mk(sf_eq(ta, ha, tb, hb, x, y), sf_match(sf_len(p, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n), sf_eq(ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n))), ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n)), he,
+        sf_matches(p, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n), sf_eq(ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n)), {==}))
+
+# Any matching segment within the same fuel is no longer than slide_f.
+def sf_greatest(+l: Nat, +r: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +x: Nat, +y: Nat, +eq: Bool,
+  +he: {sf_eq(ta, ha, tb, hb, x, y) == eq : Bool}, h: {Nat.is_le(l, r) == True{} : Bool}, +v: {sf_match(l, ta, ha, tb, hb, x, y) == True{} : Bool}) ->
+  {Nat.is_le(l, sf_len(r, ta, ha, tb, hb, x, y, eq)) == True{} : Bool}:
+  match l r eq:
+    case 0n _ _:
+      le_zero(sf_len(r, ta, ha, tb, hb, x, y, eq))
+    case 1n+p 0n _:
+      ex_ft({Nat.is_le(1n+p, sf_len(0n, ta, ha, tb, hb, x, y, eq)) == True{} : Bool}, h)
+    case 1n+p 1n+q False{}:
+      ex_ft({Nat.is_le(1n+p, 0n) == True{} : Bool}, Equal.trans(Bool, False{}, sf_eq(ta, ha, tb, hb, x, y), True{}, sy(Bool, sf_eq(ta, ha, tb, hb, x, y), False{}, he), and_l(sf_eq(ta, ha, tb, hb, x, y), sf_match(p, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n)), v)))
+    case 1n+p 1n+q True{}:
+      sf_greatest(p, q, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n), sf_eq(ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n)), {==}, h, and_r(sf_eq(ta, ha, tb, hb, x, y), sf_match(p, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n)), v))
+
+def sf_tail_bound(+i: Nat, +l: Nat, +n: Nat, h: {Nat.is_le(Nat.add(i, 1n+l), n) == True{} : Bool}) ->
+  {Nat.is_le(Nat.add(Nat.add(i, 1n), l), n) == True{} : Bool}:
+  cast_le(Nat.add(Nat.add(i, 1n), l), Nat.add(i, 1n+l), n, sy(Nat, Nat.add(Nat.add(i, 1n), l), Nat.add(i, 1n+l), add_one_left(i, l)), h)
+
+def sf_head_bound(+i: Nat, +l: Nat, +n: Nat, h: {Nat.is_le(Nat.add(i, 1n+l), n) == True{} : Bool}) ->
+  {Nat.is_lt(i, n) == True{} : Bool}:
+  lt_of_le(i, n, cast_le(1n+i, Nat.add(i, 1n), n, add1(i), le_add_left(Nat.add(i, 1n), l, n, sf_tail_bound(i, l, n, h))))
+
+def sf_segment(l: Nat, A: List<&2, Nat>, i: Nat) -> List<&2, Nat>:
+  List.take(&2, Nat, List.drop(&2, Nat, A, i), l)
+
+def sf_segment_step(+l: Nat, +A: List<&2, Nat>, +i: Nat, h: {Nat.is_lt(i, List.length(&2, Nat, A)) == True{} : Bool}) ->
+  {sf_segment(1n+l, A, i) == nth(A, i) <> sf_segment(l, A, Nat.add(i, 1n)) : List<&2, Nat>}:
+  %sy(List<&2, Nat>, List.drop(&2, Nat, A, i), nth(A, i) <> List.drop(&2, Nat, A, 1n+i), drop_cons(A, i, h)) : {List.take(&2, Nat, _, 1n+l) == nth(A, i) <> sf_segment(l, A, Nat.add(i, 1n)) : List<&2, Nat>}
+  %sy(Nat, Nat.add(i, 1n), 1n+i, add1(i)) : {nth(A, i) <> List.take(&2, Nat, List.drop(&2, Nat, A, 1n+i), l) == nth(A, i) <> sf_segment(l, A, _) : List<&2, Nat>}
+  {==}
+
+def sf_segment_len(+l: Nat, +A: List<&2, Nat>, +i: Nat, h: {Nat.is_le(Nat.add(i, l), List.length(&2, Nat, A)) == True{} : Bool}) ->
+  {List.length(&2, Nat, sf_segment(l, A, i)) == l : Nat}:
+  take_len(List.drop(&2, Nat, A, i), l,
+    cast_right(l, List.length(&2, Nat, List.drop(&2, Nat, A, i)), Nat.sub(List.length(&2, Nat, A), i), sy(Nat, List.length(&2, Nat, List.drop(&2, Nat, A, i)), Nat.sub(List.length(&2, Nat, A), i), drop_len(A, i)), sub_le_r(i, l, List.length(&2, Nat, A), h)))
+
+# W is a reusable Data equality, so it can be used at every snake step.
+def sf_lookup_eq(+ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +A: List<&2, Nat>, +B: List<&2, Nat>, +n: Nat, +m: Nat,
+  -P: List<&2, Nat>, -Q: List<&2, Nat>, +wa: W(ta, ha, A, n, P), +wb: W(tb, hb, B, m, Q), +x: Nat, +y: Nat,
+  +hx: {Nat.is_lt(x, n) == True{} : Bool}, +hy: {Nat.is_lt(y, m) == True{} : Bool}) ->
+  {sf_eq(ta, ha, tb, hb, x, y) == Nat.is_eq(nth(A, x), nth(B, y)) : Bool}:
+  %lookup(ta, ha, A, n, P, wa, x, hx) : {sf_eq(ta, ha, tb, hb, x, y) == Nat.is_eq(_, nth(B, y)) : Bool}
+  %lookup(tb, hb, B, m, Q, wb, y, hy) : {sf_eq(ta, ha, tb, hb, x, y) == Nat.is_eq(Xd.tree_get(ta, ha, x), _) : Bool}
+  {==}
+
+# A bounded matching table segment is the same segment of the real files.
+def sf_slices(+l: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +A: List<&2, Nat>, +B: List<&2, Nat>, +n: Nat, +m: Nat,
+  -P: List<&2, Nat>, -Q: List<&2, Nat>, +wa: W(ta, ha, A, n, P), +wb: W(tb, hb, B, m, Q), +x: Nat, +y: Nat,
+  +hx: {Nat.is_le(Nat.add(x, l), n) == True{} : Bool}, +hy: {Nat.is_le(Nat.add(y, l), m) == True{} : Bool}, +v: {sf_match(l, ta, ha, tb, hb, x, y) == True{} : Bool}) ->
+  {sf_segment(l, A, x) == sf_segment(l, B, y) : List<&2, Nat>}:
+  match l:
+    case 0n:
+      Equal.trans(List<&2, Nat>, sf_segment(0n, A, x), Nil{}, sf_segment(0n, B, y), take0(List.drop(&2, Nat, A, x)), sy(List<&2, Nat>, sf_segment(0n, B, y), Nil{}, take0(List.drop(&2, Nat, B, y))))
+    case 1n+p:
+      +hax = {sf_head_bound(x, p, n, hx) : {Nat.is_lt(x, n) == True{} : Bool}}
+      +hby = {sf_head_bound(y, p, m, hy) : {Nat.is_lt(y, m) == True{} : Bool}}
+      +heads = {nat_eq(nth(A, x), nth(B, y), Equal.trans(Bool, Nat.is_eq(nth(A, x), nth(B, y)), sf_eq(ta, ha, tb, hb, x, y), True{}, sy(Bool, sf_eq(ta, ha, tb, hb, x, y), Nat.is_eq(nth(A, x), nth(B, y)), sf_lookup_eq(ta, ha, tb, hb, A, B, n, m, P, Q, wa, wb, x, y, hax, hby)), and_l(sf_eq(ta, ha, tb, hb, x, y), sf_match(p, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n)), v))) : {nth(A, x) == nth(B, y) : Nat}}
+      %sy(List<&2, Nat>, sf_segment(1n+p, A, x), nth(A, x) <> sf_segment(p, A, Nat.add(x, 1n)), sf_segment_step(p, A, x, nc_cast2(x, n, List.length(&2, Nat, A), w_len(ta, ha, A, n, P, wa), hax))) : {_ == sf_segment(1n+p, B, y) : List<&2, Nat>}
+      %sy(List<&2, Nat>, sf_segment(1n+p, B, y), nth(B, y) <> sf_segment(p, B, Nat.add(y, 1n)), sf_segment_step(p, B, y, nc_cast2(y, m, List.length(&2, Nat, B), w_len(tb, hb, B, m, Q, wb), hby))) : {nth(A, x) <> sf_segment(p, A, Nat.add(x, 1n)) == _ : List<&2, Nat>}
+      %heads : {nth(A, x) <> sf_segment(p, A, Nat.add(x, 1n)) == _ <> sf_segment(p, B, Nat.add(y, 1n)) : List<&2, Nat>}
+      Equal.cong(List<&2, Nat>, List<&2, Nat>, t => nth(A, x) <> t, sf_segment(p, A, Nat.add(x, 1n)), sf_segment(p, B, Nat.add(y, 1n)),
+        sf_slices(p, ta, ha, tb, hb, A, B, n, m, P, Q, wa, wb, Nat.add(x, 1n), Nat.add(y, 1n), sf_tail_bound(x, p, n, hx), sf_tail_bound(y, p, m, hy), and_r(sf_eq(ta, ha, tb, hb, x, y), sf_match(p, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n)), v)))
+
+def SFPath(+l: Nat, +A: List<&2, Nat>, +B: List<&2, Nat>, +x: Nat, +y: Nat) -> Type:
+  {pv(reps(l, SM{}, Nil{}), sf_segment(l, A, x), sf_segment(l, B, y)) == True{} : Bool}
+    & {pc(reps(l, SM{}, Nil{})) == 0n : Nat}
+
+def sf_matching_path(+l: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +A: List<&2, Nat>, +B: List<&2, Nat>, +n: Nat, +m: Nat,
+  -P: List<&2, Nat>, -Q: List<&2, Nat>, +wa: W(ta, ha, A, n, P), +wb: W(tb, hb, B, m, Q), +x: Nat, +y: Nat,
+  +hx: {Nat.is_le(Nat.add(x, l), n) == True{} : Bool}, +hy: {Nat.is_le(Nat.add(y, l), m) == True{} : Bool}, v: {sf_match(l, ta, ha, tb, hb, x, y) == True{} : Bool}) ->
+  SFPath(l, A, B, x, y):
+  +len = {sf_segment_len(l, A, x, cast_right(Nat.add(x, l), List.length(&2, Nat, A), n, sy(Nat, List.length(&2, Nat, A), n, w_len(ta, ha, A, n, P, wa)), hx)) : {List.length(&2, Nat, sf_segment(l, A, x)) == l : Nat}}
+  +seg = {sf_slices(l, ta, ha, tb, hb, A, B, n, m, P, Q, wa, wb, x, y, hx, hy, v) : {sf_segment(l, A, x) == sf_segment(l, B, y) : List<&2, Nat>}}
+  pvproof = {(
+    %len : {pv(reps(_, SM{}, Nil{}), sf_segment(l, A, x), sf_segment(l, B, y)) == True{} : Bool}
+    %seg : {pv(reps(List.length(&2, Nat, sf_segment(l, A, x)), SM{}, Nil{}), sf_segment(l, A, x), _) == True{} : Bool}
+    pv_self(sf_segment(l, A, x))
+    ) : {pv(reps(l, SM{}, Nil{}), sf_segment(l, A, x), sf_segment(l, B, y)) == True{} : Bool}}
+  (pvproof, pc_m(l, Nil{}))
+
+# The actual loop, started with accumulator zero, supplies a valid path
+# of cost zero. The input fuel must fit inside both files.
+def sf_path(+r: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +A: List<&2, Nat>, +B: List<&2, Nat>, +n: Nat, +m: Nat,
+  -P: List<&2, Nat>, -Q: List<&2, Nat>, +wa: W(ta, ha, A, n, P), +wb: W(tb, hb, B, m, Q), +x: Nat, +y: Nat,
+  hx: {Nat.is_le(Nat.add(x, r), n) == True{} : Bool}, hy: {Nat.is_le(Nat.add(y, r), m) == True{} : Bool}) ->
+  SFPath(Xd.slide_f(r, ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)), A, B, x, y):
+  +eq = sf_eq(ta, ha, tb, hb, x, y)
+  +l = sf_len(r, ta, ha, tb, hb, x, y, eq)
+  +hl = {sf_bound(r, ta, ha, tb, hb, x, y, eq) : {Nat.is_le(l, r) == True{} : Bool}}
+  %sy(Nat, Xd.slide_f(r, ta, ha, tb, hb, x, y, 0n, eq), l, sf_acc(r, ta, ha, tb, hb, x, y, 0n, eq)) : SFPath(_, A, B, x, y)
+  sf_matching_path(l, ta, ha, tb, hb, A, B, n, m, P, Q, wa, wb, x, y,
+    le_trans(Nat.add(x, l), Nat.add(x, r), n, le_mono(x, x, l, r, le_refl(x), hl), hx),
+    le_trans(Nat.add(y, l), Nat.add(y, r), m, le_mono(y, y, l, r, le_refl(y), hl), hy),
+    sf_matches(r, ta, ha, tb, hb, x, y, eq, {==}))
+
+def sf_slide_greatest(+l: Nat, +r: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +x: Nat, +y: Nat,
+  h: {Nat.is_le(l, r) == True{} : Bool}, v: {sf_match(l, ta, ha, tb, hb, x, y) == True{} : Bool}) ->
+  {Nat.is_le(l, Xd.slide_f(r, ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y))) == True{} : Bool}:
+  %sy(Nat, Xd.slide_f(r, ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)), sf_len(r, ta, ha, tb, hb, x, y, sf_eq(ta, ha, tb, hb, x, y)), sf_acc(r, ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y))) : {Nat.is_le(l, _) == True{} : Bool}
+  sf_greatest(l, r, ta, ha, tb, hb, x, y, sf_eq(ta, ha, tb, hb, x, y), {==}, h, v)
+
+# Discarding a prefix of a matching segment leaves a matching segment.
+def sf_match_suffix(+d: Nat, +l: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +x: Nat, +y: Nat,
+  h: {Nat.is_le(d, l) == True{} : Bool}, +v: {sf_match(l, ta, ha, tb, hb, x, y) == True{} : Bool}) ->
+  {sf_match(Nat.sub(l, d), ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d)) == True{} : Bool}:
+  match d l:
+    case 0n _:
+      %sy(Nat, Nat.sub(l, 0n), l, sub_zero(l)) : {sf_match(_, ta, ha, tb, hb, Nat.add(x, 0n), Nat.add(y, 0n)) == True{} : Bool}
+      %sy(Nat, Nat.add(x, 0n), x, add_zero(x)) : {sf_match(l, ta, ha, tb, hb, _, Nat.add(y, 0n)) == True{} : Bool}
+      %sy(Nat, Nat.add(y, 0n), y, add_zero(y)) : {sf_match(l, ta, ha, tb, hb, x, _) == True{} : Bool}
+      v
+    case 1n+p 0n:
+      ex_ft({sf_match(Nat.sub(0n, 1n+p), ta, ha, tb, hb, Nat.add(x, 1n+p), Nat.add(y, 1n+p)) == True{} : Bool}, h)
+    case 1n+p 1n+q:
+      %add_one_left(x, p) : {sf_match(Nat.sub(q, p), ta, ha, tb, hb, _, Nat.add(y, 1n+p)) == True{} : Bool}
+      %add_one_left(y, p) : {sf_match(Nat.sub(q, p), ta, ha, tb, hb, Nat.add(Nat.add(x, 1n), p), _) == True{} : Bool}
+      sf_match_suffix(p, q, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n), h, and_r(sf_eq(ta, ha, tb, hb, x, y), sf_match(q, ta, ha, tb, hb, Nat.add(x, 1n), Nat.add(y, 1n)), v))
+
+def sf_not_le(a: Nat, b: Nat, e: {Nat.is_le(a, b) == False{} : Bool}) -> {Nat.is_lt(b, a) == True{} : Bool}:
+  match a b:
+    case 0n 0n:
+      ex_tf({Nat.is_lt(0n, 0n) == True{} : Bool}, e)
+    case 0n 1n+q:
+      ex_tf({Nat.is_lt(1n+q, 0n) == True{} : Bool}, e)
+    case 1n+p 0n:
+      {==}
+    case 1n+p 1n+q:
+      sf_not_le(p, q, e)
+
+def sf_sub_bound(d: Nat, +l: Nat, +r: Nat, h: {Nat.is_le(l, Nat.add(d, r)) == True{} : Bool}) ->
+  {Nat.is_le(Nat.sub(l, d), r) == True{} : Bool}:
+  match d l:
+    case 0n _:
+      %sy(Nat, Nat.sub(l, 0n), l, sub_zero(l)) : {Nat.is_le(_, r) == True{} : Bool}
+      h
+    case 1n+p 0n:
+      le_zero(r)
+    case 1n+p 1n+q:
+      sf_sub_bound(p, q, r, h)
+
+def sf_shift_bound(c: Bool, +d: Nat, +r: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +x: Nat, +y: Nat, +l: Nat,
+  e: {Nat.is_le(l, d) == c : Bool}, h: {Nat.is_le(l, Nat.add(d, r)) == True{} : Bool}, v: {sf_match(l, ta, ha, tb, hb, x, y) == True{} : Bool}) ->
+  {Nat.is_le(l, Nat.add(d, sf_len(r, ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d), sf_eq(ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d))))) == True{} : Bool}:
+  match c:
+    case True{}:
+      le_trans(l, d, Nat.add(d, sf_len(r, ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d), sf_eq(ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d)))), e,
+        le_add_r(d, sf_len(r, ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d), sf_eq(ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d)))))
+    case False{}:
+      +dl = {le_down(d, l, le_of_lt(d, l, sf_not_le(l, d, e))) : {Nat.is_le(d, l) == True{} : Bool}}
+      %add_sub(d, l, dl) : {Nat.is_le(_, Nat.add(d, sf_len(r, ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d), sf_eq(ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d))))) == True{} : Bool}
+      le_mono(d, d, Nat.sub(l, d), sf_len(r, ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d), sf_eq(ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d))), le_refl(d),
+        sf_greatest(Nat.sub(l, d), r, ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d), sf_eq(ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d)), {==}, sf_sub_bound(d, l, r, h), sf_match_suffix(d, l, ta, ha, tb, hb, x, y, dl, v)))
+
+# Starting farther along the same diagonal cannot finish behind the
+# earlier start, when both searches have the same end boundary. This
+# is the local dominance fact needed when choosing the larger predecessor.
+def sf_monotone(+d: Nat, +r: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +x: Nat, +y: Nat) ->
+  {Nat.is_le(Xd.slide_f(Nat.add(d, r), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)), Nat.add(d, Xd.slide_f(r, ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d), 0n, sf_eq(ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d))))) == True{} : Bool}:
+  +l = sf_len(Nat.add(d, r), ta, ha, tb, hb, x, y, sf_eq(ta, ha, tb, hb, x, y))
+  %sy(Nat, Xd.slide_f(Nat.add(d, r), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)), l, sf_acc(Nat.add(d, r), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y))) : {Nat.is_le(_, Nat.add(d, Xd.slide_f(r, ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d), 0n, sf_eq(ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d))))) == True{} : Bool}
+  %sy(Nat, Xd.slide_f(r, ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d), 0n, sf_eq(ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d))), sf_len(r, ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d), sf_eq(ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d))), sf_acc(r, ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d), 0n, sf_eq(ta, ha, tb, hb, Nat.add(x, d), Nat.add(y, d)))) : {Nat.is_le(l, Nat.add(d, _)) == True{} : Bool}
+  sf_shift_bound(Nat.is_le(l, d), d, r, ta, ha, tb, hb, x, y, l, {==}, sf_bound(Nat.add(d, r), ta, ha, tb, hb, x, y, sf_eq(ta, ha, tb, hb, x, y)), sf_matches(Nat.add(d, r), ta, ha, tb, hb, x, y, sf_eq(ta, ha, tb, hb, x, y), {==}))
+
+# The scan chooses max(lo + 1, hi), even though git tests lo >= hi.
+def kf_step(+lo: Nat, +hi: Nat) -> Nat:
+  Xd.nat_pick(Nat.is_ge(lo, hi), Nat.add(lo, 1n), hi)
+
+def kf_pick_succ(c: Bool, -a: Nat, -b: Nat) -> {Xd.nat_pick(c, 1n+a, 1n+b) == 1n+Xd.nat_pick(c, a, b) : Nat}:
+  match c:
+    case True{}:
+      {==}
+    case False{}:
+      {==}
+
+def kf_choice(+lo: Nat, +hi: Nat) -> {kf_step(lo, hi) == Nat.max(Nat.add(lo, 1n), hi) : Nat}:
+  match lo hi:
+    case 0n 0n:
+      {==}
+    case 0n 1n+p:
+      {==}
+    case 1n+p 0n:
+      {==}
+    case 1n+p 1n+q:
+      Equal.trans(Nat, Xd.nat_pick(Nat.is_ge(p, q), 1n+Nat.add(p, 1n), 1n+q), 1n+kf_step(p, q), 1n+Nat.max(Nat.add(p, 1n), q),
+        kf_pick_succ(Nat.is_ge(p, q), Nat.add(p, 1n), q), Equal.cong(Nat, Nat, v => 1n+v, kf_step(p, q), Nat.max(Nat.add(p, 1n), q), kf_choice(p, q)))
+
+# A declarative, highest-diagonal-first view of the forward scan.
+# This is a recurrence on the K values, not yet a reachability invariant.
+def kf_value(+lo: Nat, +hi: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +n: Nat, +m: Nat, +z: Nat, +bb: Nat, +d: Nat) -> Nat:
+  +v = kf_step(lo, hi)
+  +i2 = Nat.sub(Nat.add(v, z), d)
+  +x = Nat.sub(v, bb)
+  +y = Nat.sub(i2, bb)
+  Nat.add(v, Xd.slide_f(Nat.min(Nat.sub(Nat.add(n, bb), v), Nat.sub(Nat.add(m, bb), i2)), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)))
+
+def kf_values(c: Nat, lo_list: List<&2, Nat>, +sent: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat,
+  +n: Nat, +m: Nat, +z: Nat, +bb: Nat, +d: Nat, +hi: Nat) -> List<&2, Nat>:
+  match c lo_list:
+    case 0n _:
+      Nil{}
+    case 1n+p Nil{}:
+      kf_value(sent, hi, ta, ha, tb, hb, n, m, z, bb, d) <> kf_values(p, Nil{}, sent, ta, ha, tb, hb, n, m, z, bb, Nat.sub(d, 2n), sent)
+    case 1n+p +lo <> t:
+      kf_value(lo, hi, ta, ha, tb, hb, n, m, z, bb, d) <> kf_values(p, t, sent, ta, ha, tb, hb, n, m, z, bb, Nat.sub(d, 2n), lo)
+
+def scan_values(s: Xd.Scan) -> List<&2, Nat>:
+  match s:
+    case Xd.Scan{k, _}:
+      k
+
+def kf_values_width(c: Nat, lo_list: List<&2, Nat>, +sent: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat,
+  +n: Nat, +m: Nat, +z: Nat, +bb: Nat, +d: Nat, +hi: Nat) ->
+  {List.length(&2, Nat, kf_values(c, lo_list, sent, ta, ha, tb, hb, n, m, z, bb, d, hi)) == c : Nat}:
+  match c lo_list:
+    case 0n Nil{}:
+      {==}
+    case 0n _ <> _:
+      {==}
+    case 1n+p Nil{}:
+      Equal.cong(Nat, Nat, v => 1n+v, List.length(&2, Nat, kf_values(p, Nil{}, sent, ta, ha, tb, hb, n, m, z, bb, Nat.sub(d, 2n), sent)), p,
+        kf_values_width(p, Nil{}, sent, ta, ha, tb, hb, n, m, z, bb, Nat.sub(d, 2n), sent))
+    case 1n+p +lo <> t:
+      Equal.cong(Nat, Nat, v => 1n+v, List.length(&2, Nat, kf_values(p, t, sent, ta, ha, tb, hb, n, m, z, bb, Nat.sub(d, 2n), lo)), p,
+        kf_values_width(p, t, sent, ta, ha, tb, hb, n, m, z, bb, Nat.sub(d, 2n), lo))
+
+def kf_scan_values(c: Nat, lo_list: List<&2, Nat>, +sent: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat,
+  +n: Nat, +m: Nat, +z: Nat, +bb: Nat, +d: Nat, +hi: Nat, acc: List<&2, Nat>, +snake: Bool) ->
+  {scan_values(Xd.fscan(c, lo_list, sent, ta, ha, tb, hb, n, m, z, bb, d, hi, acc, snake)) == List.reverse.go(&2, Nat, kf_values(c, lo_list, sent, ta, ha, tb, hb, n, m, z, bb, d, hi), acc) : List<&2, Nat>}:
+  match c lo_list:
+    case 0n Nil{}:
+      {==}
+    case 0n _ <> _:
+      {==}
+    case 1n+p Nil{}:
+      +v = kf_step(sent, hi)
+      +i2 = Nat.sub(Nat.add(v, z), d)
+      +x = Nat.sub(v, bb)
+      +y = Nat.sub(i2, bb)
+      +k = Xd.slide_f(Nat.min(Nat.sub(Nat.add(n, bb), v), Nat.sub(Nat.add(m, bb), i2)), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y))
+      kf_scan_values(p, Nil{}, sent, ta, ha, tb, hb, n, m, z, bb, Nat.sub(d, 2n), sent, Nat.add(v, k) <> acc, snake || Nat.is_gt(k, 20n))
+    case 1n+p +lo <> t:
+      +v = kf_step(lo, hi)
+      +i2 = Nat.sub(Nat.add(v, z), d)
+      +x = Nat.sub(v, bb)
+      +y = Nat.sub(i2, bb)
+      +k = Xd.slide_f(Nat.min(Nat.sub(Nat.add(n, bb), v), Nat.sub(Nat.add(m, bb), i2)), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y))
+      kf_scan_values(p, t, sent, ta, ha, tb, hb, n, m, z, bb, Nat.sub(d, 2n), lo, Nat.add(v, k) <> acc, snake || Nat.is_gt(k, 20n))
+
+def kf_scan_order(+c: Nat, +lo_list: List<&2, Nat>, +sent: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat,
+  +n: Nat, +m: Nat, +z: Nat, +bb: Nat, +d: Nat, +hi: Nat, +snake: Bool) ->
+  {List.reverse(&2, Nat, scan_values(Xd.fscan(c, lo_list, sent, ta, ha, tb, hb, n, m, z, bb, d, hi, Nil{}, snake))) == kf_values(c, lo_list, sent, ta, ha, tb, hb, n, m, z, bb, d, hi) : List<&2, Nat>}:
+  %sy(List<&2, Nat>, scan_values(Xd.fscan(c, lo_list, sent, ta, ha, tb, hb, n, m, z, bb, d, hi, Nil{}, snake)), List.reverse(&2, Nat, kf_values(c, lo_list, sent, ta, ha, tb, hb, n, m, z, bb, d, hi)), kf_scan_values(c, lo_list, sent, ta, ha, tb, hb, n, m, z, bb, d, hi, Nil{}, snake)) : {List.reverse(&2, Nat, _) == kf_values(c, lo_list, sent, ta, ha, tb, hb, n, m, z, bb, d, hi) : List<&2, Nat>}
+  rev_rev(kf_values(c, lo_list, sent, ta, ha, tb, hb, n, m, z, bb, d, hi))
+
+# Bias arithmetic for a real point (x, y) on diagonal d. The equation
+# x + z = d + y avoids subtraction until its nonnegative result is known.
+def kf_sub_shift(+bb: Nat, +n: Nat, +x: Nat) -> {Nat.sub(Nat.add(n, bb), Nat.add(x, bb)) == Nat.sub(n, x) : Nat}:
+  match bb:
+    case 0n:
+      %sy(Nat, Nat.add(n, 0n), n, add_zero(n)) : {Nat.sub(_, Nat.add(x, 0n)) == Nat.sub(n, x) : Nat}
+      %sy(Nat, Nat.add(x, 0n), x, add_zero(x)) : {Nat.sub(n, _) == Nat.sub(n, x) : Nat}
+      {==}
+    case 1n+p:
+      %sy(Nat, Nat.add(n, 1n+p), 1n+Nat.add(n, p), add_succ(n, p)) : {Nat.sub(_, Nat.add(x, 1n+p)) == Nat.sub(n, x) : Nat}
+      %sy(Nat, Nat.add(x, 1n+p), 1n+Nat.add(x, p), add_succ(x, p)) : {Nat.sub(1n+Nat.add(n, p), _) == Nat.sub(n, x) : Nat}
+      kf_sub_shift(p, n, x)
+
+def kf_add_swap(+a: Nat, +b: Nat, +c: Nat) -> {Nat.add(a, Nat.add(b, c)) == Nat.add(b, Nat.add(a, c)) : Nat}:
+  Equal.trans(Nat, Nat.add(a, Nat.add(b, c)), Nat.add(Nat.add(a, b), c), Nat.add(b, Nat.add(a, c)), sy(Nat, Nat.add(Nat.add(a, b), c), Nat.add(a, Nat.add(b, c)), add_assoc(a, b, c)),
+    Equal.trans(Nat, Nat.add(Nat.add(a, b), c), Nat.add(Nat.add(b, a), c), Nat.add(b, Nat.add(a, c)), Equal.cong(Nat, Nat, v => Nat.add(v, c), Nat.add(a, b), Nat.add(b, a), add_comm(a, b)), add_assoc(b, a, c)))
+
+def kf_decode(+bb: Nat, +x: Nat, +y: Nat, +z: Nat, +d: Nat, hd: {Nat.add(x, z) == Nat.add(d, y) : Nat}) ->
+  {Nat.sub(Nat.add(Nat.add(bb, x), z), d) == Nat.add(bb, y) : Nat}:
+  %sy(Nat, Nat.add(Nat.add(bb, x), z), Nat.add(bb, Nat.add(x, z)), add_assoc(bb, x, z)) : {Nat.sub(_, d) == Nat.add(bb, y) : Nat}
+  %sy(Nat, Nat.add(x, z), Nat.add(d, y), hd) : {Nat.sub(Nat.add(bb, _), d) == Nat.add(bb, y) : Nat}
+  %sy(Nat, Nat.add(bb, Nat.add(d, y)), Nat.add(d, Nat.add(bb, y)), kf_add_swap(bb, d, y)) : {Nat.sub(_, d) == Nat.add(bb, y) : Nat}
+  sub_of_add(d, Nat.add(bb, y))
+
+def kf_room(+n: Nat, +bb: Nat, +x: Nat) -> {Nat.sub(Nat.add(n, bb), Nat.add(bb, x)) == Nat.sub(n, x) : Nat}:
+  %sy(Nat, Nat.add(bb, x), Nat.add(x, bb), add_comm(bb, x)) : {Nat.sub(Nat.add(n, bb), _) == Nat.sub(n, x) : Nat}
+  kf_sub_shift(bb, n, x)
+
+def kf_min_l(a: Nat, b: Nat) -> {Nat.is_le(Nat.min(a, b), a) == True{} : Bool}:
+  match a b:
+    case 0n _:
+      {==}
+    case 1n+p 0n:
+      {==}
+    case 1n+p 1n+q:
+      kf_min_l(p, q)
+
+def kf_min_r(a: Nat, +b: Nat) -> {Nat.is_le(Nat.min(a, b), b) == True{} : Bool}:
+  match a b:
+    case 0n _:
+      le_zero(b)
+    case 1n+p 0n:
+      {==}
+    case 1n+p 1n+q:
+      kf_min_r(p, q)
+
+def kf_fuel(+n: Nat, +m: Nat, +x: Nat, +y: Nat) -> Nat:
+  Nat.min(Nat.sub(n, x), Nat.sub(m, y))
+
+def kf_fuel_x(+n: Nat, +m: Nat, +x: Nat, +y: Nat, h: {Nat.is_le(x, n) == True{} : Bool}) ->
+  {Nat.is_le(Nat.add(x, kf_fuel(n, m, x, y)), n) == True{} : Bool}:
+  %add_sub(x, n, h) : {Nat.is_le(Nat.add(x, kf_fuel(n, m, x, y)), _) == True{} : Bool}
+  le_mono(x, x, kf_fuel(n, m, x, y), Nat.sub(n, x), le_refl(x), kf_min_l(Nat.sub(n, x), Nat.sub(m, y)))
+
+def kf_fuel_y(+n: Nat, +m: Nat, +x: Nat, +y: Nat, h: {Nat.is_le(y, m) == True{} : Bool}) ->
+  {Nat.is_le(Nat.add(y, kf_fuel(n, m, x, y)), m) == True{} : Bool}:
+  %add_sub(y, m, h) : {Nat.is_le(Nat.add(y, kf_fuel(n, m, x, y)), _) == True{} : Bool}
+  le_mono(y, y, kf_fuel(n, m, x, y), Nat.sub(m, y), le_refl(y), kf_min_r(Nat.sub(n, x), Nat.sub(m, y)))
+
+# A forward scan entry at an in-box start is exactly the unbiased snake
+# endpoint, re-biased by bb. No sentinel is treated as a valid point.
+def kf_value_unbias(+lo: Nat, +hi: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +n: Nat, +m: Nat, +z: Nat, +bb: Nat, +d: Nat, +x: Nat, +y: Nat,
+  hs: {kf_step(lo, hi) == Nat.add(bb, x) : Nat}, hd: {Nat.add(x, z) == Nat.add(d, y) : Nat}) ->
+  {kf_value(lo, hi, ta, ha, tb, hb, n, m, z, bb, d) == Nat.add(bb, Nat.add(x, Xd.slide_f(kf_fuel(n, m, x, y), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)))) : Nat}:
+  %sy(Nat, kf_step(lo, hi), Nat.add(bb, x), hs) : {Nat.add(_, Xd.slide_f(Nat.min(Nat.sub(Nat.add(n, bb), _), Nat.sub(Nat.add(m, bb), Nat.sub(Nat.add(_, z), d))), ta, ha, tb, hb, Nat.sub(_, bb), Nat.sub(Nat.sub(Nat.add(_, z), d), bb), 0n, sf_eq(ta, ha, tb, hb, Nat.sub(_, bb), Nat.sub(Nat.sub(Nat.add(_, z), d), bb)))) == Nat.add(bb, Nat.add(x, Xd.slide_f(kf_fuel(n, m, x, y), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)))) : Nat}
+  %sy(Nat, Nat.sub(Nat.add(Nat.add(bb, x), z), d), Nat.add(bb, y), kf_decode(bb, x, y, z, d, hd)) : {Nat.add(Nat.add(bb, x), Xd.slide_f(Nat.min(Nat.sub(Nat.add(n, bb), Nat.add(bb, x)), Nat.sub(Nat.add(m, bb), _)), ta, ha, tb, hb, Nat.sub(Nat.add(bb, x), bb), Nat.sub(_, bb), 0n, sf_eq(ta, ha, tb, hb, Nat.sub(Nat.add(bb, x), bb), Nat.sub(_, bb)))) == Nat.add(bb, Nat.add(x, Xd.slide_f(kf_fuel(n, m, x, y), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)))) : Nat}
+  %sy(Nat, Nat.sub(Nat.add(bb, x), bb), x, sub_of_add(bb, x)) : {Nat.add(Nat.add(bb, x), Xd.slide_f(Nat.min(Nat.sub(Nat.add(n, bb), Nat.add(bb, x)), Nat.sub(Nat.add(m, bb), Nat.add(bb, y))), ta, ha, tb, hb, _, Nat.sub(Nat.add(bb, y), bb), 0n, sf_eq(ta, ha, tb, hb, _, Nat.sub(Nat.add(bb, y), bb)))) == Nat.add(bb, Nat.add(x, Xd.slide_f(kf_fuel(n, m, x, y), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)))) : Nat}
+  %sy(Nat, Nat.sub(Nat.add(bb, y), bb), y, sub_of_add(bb, y)) : {Nat.add(Nat.add(bb, x), Xd.slide_f(Nat.min(Nat.sub(Nat.add(n, bb), Nat.add(bb, x)), Nat.sub(Nat.add(m, bb), Nat.add(bb, y))), ta, ha, tb, hb, x, _, 0n, sf_eq(ta, ha, tb, hb, x, _))) == Nat.add(bb, Nat.add(x, Xd.slide_f(kf_fuel(n, m, x, y), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)))) : Nat}
+  %sy(Nat, Nat.sub(Nat.add(n, bb), Nat.add(bb, x)), Nat.sub(n, x), kf_room(n, bb, x)) : {Nat.add(Nat.add(bb, x), Xd.slide_f(Nat.min(_, Nat.sub(Nat.add(m, bb), Nat.add(bb, y))), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y))) == Nat.add(bb, Nat.add(x, Xd.slide_f(kf_fuel(n, m, x, y), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)))) : Nat}
+  %sy(Nat, Nat.sub(Nat.add(m, bb), Nat.add(bb, y)), Nat.sub(m, y), kf_room(m, bb, y)) : {Nat.add(Nat.add(bb, x), Xd.slide_f(Nat.min(Nat.sub(n, x), _), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y))) == Nat.add(bb, Nat.add(x, Xd.slide_f(kf_fuel(n, m, x, y), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)))) : Nat}
+  add_assoc(bb, x, Xd.slide_f(kf_fuel(n, m, x, y), ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)))
+
+def sf_slide_bound(+r: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +x: Nat, +y: Nat) ->
+  {Nat.is_le(Xd.slide_f(r, ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)), r) == True{} : Bool}:
+  %sy(Nat, Xd.slide_f(r, ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y)), sf_len(r, ta, ha, tb, hb, x, y, sf_eq(ta, ha, tb, hb, x, y)), sf_acc(r, ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y))) : {Nat.is_le(_, r) == True{} : Bool}
+  sf_bound(r, ta, ha, tb, hb, x, y, sf_eq(ta, ha, tb, hb, x, y))
+
+# Local forward-step soundness: an in-box predecessor choice extends
+# along a valid zero-cost path, stays inside the box, and gives the
+# exact scalar stored by fscan.
+def kf_extension(+lo: Nat, +hi: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat, +A: List<&2, Nat>, +B: List<&2, Nat>, +n: Nat, +m: Nat,
+  -P: List<&2, Nat>, -Q: List<&2, Nat>, +wa: W(ta, ha, A, n, P), +wb: W(tb, hb, B, m, Q), +z: Nat, +bb: Nat, +d: Nat, +x: Nat, +y: Nat,
+  hs: {kf_step(lo, hi) == Nat.add(bb, x) : Nat}, hd: {Nat.add(x, z) == Nat.add(d, y) : Nat}, hx: {Nat.is_le(x, n) == True{} : Bool}, hy: {Nat.is_le(y, m) == True{} : Bool}) ->
+  &l:Nat -> ({kf_value(lo, hi, ta, ha, tb, hb, n, m, z, bb, d) == Nat.add(bb, Nat.add(x, l)) : Nat}
+    & ({Nat.is_le(Nat.add(x, l), n) == True{} : Bool} & ({Nat.is_le(Nat.add(y, l), m) == True{} : Bool} & SFPath(l, A, B, x, y)))):
+  +r = kf_fuel(n, m, x, y)
+  +l = Xd.slide_f(r, ta, ha, tb, hb, x, y, 0n, sf_eq(ta, ha, tb, hb, x, y))
+  +hxr = {kf_fuel_x(n, m, x, y, hx) : {Nat.is_le(Nat.add(x, r), n) == True{} : Bool}}
+  +hyr = {kf_fuel_y(n, m, x, y, hy) : {Nat.is_le(Nat.add(y, r), m) == True{} : Bool}}
+  +hl = {sf_slide_bound(r, ta, ha, tb, hb, x, y) : {Nat.is_le(l, r) == True{} : Bool}}
+  (l, (kf_value_unbias(lo, hi, ta, ha, tb, hb, n, m, z, bb, d, x, y, hs, hd),
+    (le_trans(Nat.add(x, l), Nat.add(x, r), n, le_mono(x, x, l, r, le_refl(x), hl), hxr),
+      (le_trans(Nat.add(y, l), Nat.add(y, r), m, le_mono(y, y, l, r, le_refl(y), hl), hyr), sf_path(r, ta, ha, tb, hb, A, B, n, m, P, Q, wa, wb, x, y, hxr, hyr)))))
+
+# Attach a snake witness to a path reaching its start. This gives a
+# path between the longer prefixes without changing the edit cost.
+def sf_extend_path(+q: List<&2, Step>, +l: Nat, +A: List<&2, Nat>, +B: List<&2, Nat>, +x: Nat, +y: Nat,
+  vq: {pv(q, List.take(&2, Nat, A, x), List.take(&2, Nat, B, y)) == True{} : Bool}, vs: SFPath(l, A, B, x, y)) ->
+  {pv(List.append(&2, Step, q, reps(l, SM{}, Nil{})), List.take(&2, Nat, A, Nat.add(x, l)), List.take(&2, Nat, B, Nat.add(y, l))) == True{} : Bool}
+    & {pc(List.append(&2, Step, q, reps(l, SM{}, Nil{}))) == pc(q) : Nat}:
+  match vs:
+    case (v, c):
+      ev = {(
+        %take_app(A, x, l) : {pv(List.append(&2, Step, q, reps(l, SM{}, Nil{})), _, List.take(&2, Nat, B, Nat.add(y, l))) == True{} : Bool}
+        %take_app(B, y, l) : {pv(List.append(&2, Step, q, reps(l, SM{}, Nil{})), List.append(&2, Nat, List.take(&2, Nat, A, x), sf_segment(l, A, x)), _) == True{} : Bool}
+        pv_app(q, reps(l, SM{}, Nil{}), List.take(&2, Nat, A, x), sf_segment(l, A, x), List.take(&2, Nat, B, y), sf_segment(l, B, y), vq, v)
+        ) : {pv(List.append(&2, Step, q, reps(l, SM{}, Nil{})), List.take(&2, Nat, A, Nat.add(x, l)), List.take(&2, Nat, B, Nat.add(y, l))) == True{} : Bool}}
+      ec = {Equal.trans(Nat, pc(List.append(&2, Step, q, reps(l, SM{}, Nil{}))), Nat.add(pc(q), pc(reps(l, SM{}, Nil{}))), pc(q), pc_app(q, reps(l, SM{}, Nil{})), Equal.trans(Nat, Nat.add(pc(q), pc(reps(l, SM{}, Nil{}))), Nat.add(pc(q), 0n), pc(q), Equal.cong(Nat, Nat, k => Nat.add(pc(q), k), pc(reps(l, SM{}, Nil{})), 0n, c), add_zero(pc(q)))) : {pc(List.append(&2, Step, q, reps(l, SM{}, Nil{}))) == pc(q) : Nat}}
+      (ev, ec)
+
+# Minimal-mode child flags are independent of the overlap/fuel proof.
+# PhaseMin excludes an already-supplied nonminimal heuristic result.
+def SplMin(s: Xd.Spl) -> Bool:
+  match s:
+    case Xd.Spl{_, _, lo, hi}:
+      Bool.and(lo, hi)
+
+def PhaseMin(st: Xd.Phase) -> Bool:
+  match st:
+    case Xd.PStart{_, _}:
+      True{}
+    case Xd.PFwd{_, _}:
+      True{}
+    case Xd.PChkF{_, _, _, _}:
+      True{}
+    case Xd.PBwd{_, _, _}:
+      True{}
+    case Xd.PChkB{_, _, _, _}:
+      True{}
+    case Xd.PDec{Xd.DNext{}, _, _}:
+      True{}
+    case Xd.PDec{Xd.DDone{s}, _, _}:
+      SplMin(s)
+
+def split_min_flags(f: Nat, +ec: Nat, +mx: Nat, +ta: Xd.Tree, +ha: Nat, +tb: Xd.Tree, +hb: Nat,
+  +n: Nat, +m: Nat, +z: Nat, +bb: Nat, +odd: Bool, +fmin: Nat, +fmax: Nat, +bmin: Nat, +bmax: Nat, st: Xd.Phase,
+  v: {PhaseMin(st) == True{} : Bool}) ->
+  {SplMin(Xd.split_go(f, ec, True{}, mx, ta, ha, tb, hb, n, m, z, bb, odd, fmin, fmax, bmin, bmax, st)) == True{} : Bool}:
+  match f st:
+    case 0n _:
+      {==}
+    case 1n+p Xd.PStart{fk, bk}:
+      +dmax = Nat.add(n, z)
+      +lo = Xd.edge_lo(fmin)
+      +hi = Xd.edge_hi(fmax, dmax)
+      split_min_flags(p, ec, mx, ta, ha, tb, hb, n, m, z, bb, odd, lo, hi, bmin, bmax,
+        Xd.PFwd{Xd.fstart(Xd.span(lo, hi), Nat.is_lt(fmax, dmax), fk, Nat.sub(bb, 1n), ta, ha, tb, hb, n, m, z, bb, hi), bk}, {==})
+    case 1n+p Xd.PFwd{Xd.Scan{kr, sn}, +bk}:
+      +fk = List.reverse(&2, Nat, kr)
+      split_min_flags(p, ec, mx, ta, ha, tb, hb, n, m, z, bb, odd, fmin, fmax, bmin, bmax,
+        Xd.PChkF{Xd.check(odd, Nat.add(Nat.mul(2n, ec), 6n), fk, fmax, bk, bmax, False{}), fk, bk, sn}, {==})
+    case 1n+p Xd.PChkF{Xd.FHit{_, _}, _, _, _}:
+      {==}
+    case 1n+p Xd.PChkF{Xd.FNone{}, fk, bk, sn}:
+      +dmax = Nat.add(n, z)
+      +lo = Xd.edge_lo(bmin)
+      +hi = Xd.edge_hi(bmax, dmax)
+      split_min_flags(p, ec, mx, ta, ha, tb, hb, n, m, z, bb, odd, fmin, fmax, lo, hi,
+        Xd.PBwd{Xd.bstart(Xd.span(lo, hi), Nat.is_lt(bmax, dmax), bk, Nat.add(Nat.mul(3n, bb), Nat.add(n, m)), ta, ha, tb, hb, z, bb, hi), fk, sn}, {==})
+    case 1n+p Xd.PBwd{Xd.Scan{kr, bs}, +fk, sn}:
+      +bk = List.reverse(&2, Nat, kr)
+      split_min_flags(p, ec, mx, ta, ha, tb, hb, n, m, z, bb, odd, fmin, fmax, bmin, bmax,
+        Xd.PChkB{Xd.check(Bool.not(odd), Nat.add(Nat.mul(2n, ec), 6n), bk, bmax, fk, fmax, True{}), fk, bk, sn || bs}, {==})
+    case 1n+p Xd.PChkB{Xd.FHit{_, _}, _, _, _}:
+      {==}
+    case 1n+p Xd.PChkB{Xd.FNone{}, +fk, +bk, sn}:
+      split_min_flags(p, ec, mx, ta, ha, tb, hb, n, m, z, bb, odd, fmin, fmax, bmin, bmax,
+        Xd.PDec{Xd.decide(True{}, sn, ec, mx, fk, fmax, bk, bmax, n, m, z, bb, ta, ha, tb, hb), fk, bk}, {==})
+    case 1n+p Xd.PDec{Xd.DDone{s}, _, _}:
+      v
+    case 1n+p Xd.PDec{Xd.DNext{}, fk, bk}:
+      split_min_flags(p, Nat.add(ec, 1n), mx, ta, ha, tb, hb, n, m, z, bb, odd, fmin, fmax, bmin, bmax, Xd.PStart{fk, bk}, {==})
+
+def split_run_min_flags(+mx: Nat, ta: Xd.Tab, tb: Xd.Tab, +n: Nat, +m: Nat) -> {SplMin(Xd.split.run(True{}, mx, ta, tb, n, m)) == True{} : Bool}:
+  match ta tb:
+    case Xd.Tab{+t1, +h1} Xd.Tab{+t2, +h2}:
+      +z = Nat.add(m, 1n)
+      +bb = Nat.add(Nat.add(n, m), 5n)
+      split_min_flags(Nat.mul(8n, Nat.add(Nat.add(n, m), 4n)), 1n, mx, t1, h1, t2, h2, n, m, z, bb,
+        Nat.is_eq(Nat.mod(Nat.add(n, m), 2n), 1n), z, z, Nat.add(n, 1n), Nat.add(n, 1n), Xd.PStart{[bb], [Nat.add(bb, n)]}, {==})
+
+def split_min_children(+mx: Nat, a: List<&2, Nat>, b: List<&2, Nat>, +n: Nat, +m: Nat) -> {SplMin(Xd.split(True{}, mx, a, b, n, m)) == True{} : Bool}:
+  split_run_min_flags(mx, Xd.tab_make(a, n), Xd.tab_make(b, m), n, m)

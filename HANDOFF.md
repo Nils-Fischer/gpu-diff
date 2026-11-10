@@ -140,6 +140,38 @@ or weakened.
 - `%e : P` turns `P[b]` into `P[a]` for `e : {a == b}`. A match on a neutral
   argument may need every constructor listed.
 
+### Minimal proof progress, 2026-11-10
+
+`minimal` remains open. No changes to `main.bend`, `LAWS.bend` or `SPEC.bend`.
+The added lemmas type-check; both `bend PROOF.bend` and `--verdict` still report
+the one missing law. No explicit holes or unsafe definitions were added.
+
+- `sf_acc`, `sf_bound`, `sf_matches` and `sf_greatest` characterize the forward
+  snake. `sf_path` connects the real `slide_f` loop to a valid zero-cost path
+  through bounded file segments, using `W` and `lookup`.
+- `sf_monotone` proves that starting farther along the same diagonal cannot
+  finish behind an earlier start with the same end boundary.
+- `kf_choice` identifies the predecessor choice as `max(lo + 1, hi)`.
+  `kf_values_width` and `kf_scan_order` prove the forward scan's width and its
+  highest-diagonal-first recurrence, including a general accumulator.
+- `kf_value_unbias` decodes the biased recurrence. `kf_extension` supplies
+  the exact stored value, endpoint bounds and a valid snake witness when the
+  chosen start is in the box. `sf_extend_path` appends that witness to a path
+  reaching its start without changing the cost.
+- `split_min_children` proves both child flags are always True in minimal
+  mode. This includes fuel-out; it does not prove termination or split safety.
+
+Next obstacle: the global forward K dominance/reachability invariant over edit
+count and the changing diagonal window. It must allow virtual points outside
+the box. A checked scratch trace using the real edge, scan and overlap helpers
+has A=[0,1], B=[2,1,3,4,5,6,7,8], n=2, m=8, z=9, bb=15. Its first three forward
+vectors, highest diagonal first, are [16,15] (high 10), [17,17,15] (high 11),
+[18,17,15] (high 10). All three backward overlap checks return FNone. The third
+vector's first entry is (3,2), outside n=2. The eventual split is (2,4), with
+both flags True. This refutes an invariant claiming every stored entry is a
+valid in-box edit path; it is not a counterexample to the law. Backward K
+correctness, shortest overlap, fuel/split safety and assembly remain open.
+
 ## Fuzz
 
 ```sh
