@@ -35,6 +35,7 @@ comptime LINE_MAX = Int32(2147483647)
 comptime SNAKE_CNT = 20
 comptime HEUR_MIN = 256
 comptime K_HEUR = 4
+comptime SNP = 4  # snake ids a lane compares alone before the warp takes over
 
 comptime DP = UnsafePointer[Int32, MutAnyOrigin]
 
@@ -87,22 +88,50 @@ def warp_split[sp: AddressSpace](
             fmax -= 1
         syncwarp()
         var hit = NEG
-        var d = fmax - 2 * lane
-        while d >= fmin:
-            var x = kf[Int(d) - 1]
-            var y = kf[Int(d) + 1]
-            var i1 = x + 1 if x >= y else y
-            var prev1 = i1
-            var i2 = i1 - d
-            while i1 < lim1 and i2 < lim2 and a[Int(i1)] == b[Int(i2)]:
-                i1 += 1
-                i2 += 1
-            if i1 - prev1 > SNAKE_CNT:
-                snake = 1
-            kf[Int(d)] = i1
-            if odd and bmin <= d and d <= bmax_ and kb[Int(d)] <= i1:
-                hit = max(hit, d)
-            d -= 2 * W
+        var d0 = fmax
+        while d0 >= fmin:
+            var d = d0 - 2 * lane
+            var act = d >= fmin
+            var i1: Int32 = 0
+            var i2: Int32 = 0
+            var prev1: Int32 = 0
+            var pend = False
+            if act:
+                var x = kf[Int(d) - 1]
+                var y = kf[Int(d) + 1]
+                i1 = x + 1 if x >= y else y
+                prev1 = i1
+                i2 = i1 - d
+                for _ in range(SNP):
+                    if i1 >= lim1 or i2 >= lim2 or a[Int(i1)] != b[Int(i2)]:
+                        break
+                    i1 += 1
+                    i2 += 1
+                pend = i1 - prev1 == SNP
+            # Lanes with long snakes: the warp extends each one W ids at a time.
+            var mask = vote[DType.uint32](pend)
+            while mask != 0:
+                var l = count_trailing_zeros(mask)
+                mask &= mask - 1
+                var x1 = warp.shuffle_idx(i1, l)
+                var x2 = warp.shuffle_idx(i2, l)
+                while True:
+                    var n = min(lim1 - x1, lim2 - x2)
+                    var eq = lane < n and a[Int(x1 + lane)] == b[Int(x2 + lane)]
+                    var k = Int32(count_trailing_zeros(~vote[DType.uint32](eq)))
+                    x1 += k
+                    x2 += k
+                    if k < W:
+                        break
+                if UInt32(lane) == l:
+                    i1 = x1
+            if act:
+                if i1 - prev1 > SNAKE_CNT:
+                    snake = 1
+                kf[Int(d)] = i1
+                if odd and bmin <= d and d <= bmax_ and kb[Int(d)] <= i1:
+                    hit = max(hit, d)
+            d0 -= 2 * W
         hit = warp.max(hit)
         if hit != NEG:
             si1 = kf[Int(hit)]
@@ -125,22 +154,49 @@ def warp_split[sp: AddressSpace](
             bmax_ -= 1
         syncwarp()
         hit = NEG
-        d = bmax_ - 2 * lane
-        while d >= bmin:
-            var x = kb[Int(d) - 1]
-            var y = kb[Int(d) + 1]
-            var i1 = x if x < y else y - 1
-            var prev1 = i1
-            var i2 = i1 - d
-            while i1 > off1 and i2 > off2 and a[Int(i1) - 1] == b[Int(i2) - 1]:
-                i1 -= 1
-                i2 -= 1
-            if prev1 - i1 > SNAKE_CNT:
-                snake = 1
-            kb[Int(d)] = i1
-            if not odd and fmin <= d and d <= fmax and i1 <= kf[Int(d)]:
-                hit = max(hit, d)
-            d -= 2 * W
+        d0 = bmax_
+        while d0 >= bmin:
+            var d = d0 - 2 * lane
+            var act = d >= bmin
+            var i1: Int32 = 0
+            var i2: Int32 = 0
+            var prev1: Int32 = 0
+            var pend = False
+            if act:
+                var x = kb[Int(d) - 1]
+                var y = kb[Int(d) + 1]
+                i1 = x if x < y else y - 1
+                prev1 = i1
+                i2 = i1 - d
+                for _ in range(SNP):
+                    if i1 <= off1 or i2 <= off2 or a[Int(i1) - 1] != b[Int(i2) - 1]:
+                        break
+                    i1 -= 1
+                    i2 -= 1
+                pend = prev1 - i1 == SNP
+            var mask = vote[DType.uint32](pend)
+            while mask != 0:
+                var l = count_trailing_zeros(mask)
+                mask &= mask - 1
+                var x1 = warp.shuffle_idx(i1, l)
+                var x2 = warp.shuffle_idx(i2, l)
+                while True:
+                    var n = min(x1 - off1, x2 - off2)
+                    var eq = lane < n and a[Int(x1 - 1 - lane)] == b[Int(x2 - 1 - lane)]
+                    var k = Int32(count_trailing_zeros(~vote[DType.uint32](eq)))
+                    x1 -= k
+                    x2 -= k
+                    if k < W:
+                        break
+                if UInt32(lane) == l:
+                    i1 = x1
+            if act:
+                if prev1 - i1 > SNAKE_CNT:
+                    snake = 1
+                kb[Int(d)] = i1
+                if not odd and fmin <= d and d <= fmax and i1 <= kf[Int(d)]:
+                    hit = max(hit, d)
+            d0 -= 2 * W
         hit = warp.max(hit)
         if hit != NEG:
             si1 = kb[Int(hit)]
@@ -153,6 +209,7 @@ def warp_split[sp: AddressSpace](
         syncwarp()
 
         # Heuristic: a good snake far from the corner.
+        var d: Int32 = 0
         if ec > HEUR_MIN and warp.max(snake) != 0:
             var bv: Int32 = 0
             var bd = NEG
