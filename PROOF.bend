@@ -4425,3 +4425,581 @@ def Laws.block_removed(f, p, q, r):
   Equal.trans(Nat, Spec.cost(Xd.diff(f, List.append(&2, Xd.Rec, p, List.append(&2, Xd.Rec, r, q)), List.append(&2, Xd.Rec, p, q))), ch(Xd.compare(fm(f), List.append(&2, Xd.Rec, p, List.append(&2, Xd.Rec, r, q)), List.append(&2, Xd.Rec, p, q))), List.length(&2, Xd.Rec, r),
     v_c(Xd.diff(f, List.append(&2, Xd.Rec, p, List.append(&2, Xd.Rec, r, q)), List.append(&2, Xd.Rec, p, q)), List.append(&2, Xd.Rec, p, List.append(&2, Xd.Rec, r, q)), List.append(&2, Xd.Rec, p, q), ch(Xd.compare(fm(f), List.append(&2, Xd.Rec, p, List.append(&2, Xd.Rec, r, q)), List.append(&2, Xd.Rec, p, q))), dvalid(f, List.append(&2, Xd.Rec, p, List.append(&2, Xd.Rec, r, q)), List.append(&2, Xd.Rec, p, q))),
     ch_blk2(fm(f), p, q, r))
+
+# minimal: edit paths
+# -------------------
+# An edit path is a list of steps. List<&2, Bool>(c, A, B) says that every path from
+# A to B costs c or more. Laws.minimal stays open until compare gives List<&2, Bool>.
+
+type Step is Data:
+  SD{}
+  SI{}
+  SM{}
+
+def pv(q: List<&2, Step>, A: List<&2, Nat>, B: List<&2, Nat>) -> Bool:
+  match q A B:
+    case Nil{} Nil{} Nil{}:
+      True{}
+    case Nil{} Nil{} _ <> _:
+      False{}
+    case Nil{} _ <> _ _:
+      False{}
+    case SD{} <> _ Nil{} _:
+      False{}
+    case SD{} <> t _ <> a b:
+      pv(t, a, b)
+    case SI{} <> _ _ Nil{}:
+      False{}
+    case SI{} <> t a _ <> b:
+      pv(t, a, b)
+    case SM{} <> _ Nil{} _:
+      False{}
+    case SM{} <> _ _ <> _ Nil{}:
+      False{}
+    case SM{} <> t x <> a y <> b:
+      Bool.and(Nat.is_eq(x, y), pv(t, a, b))
+
+def pc(q: List<&2, Step>) -> Nat:
+  match q:
+    case Nil{}:
+      0n
+    case SD{} <> t:
+      1n+pc(t)
+    case SI{} <> t:
+      1n+pc(t)
+    case SM{} <> t:
+      pc(t)
+
+def PLB(+c: Nat, +A: List<&2, Nat>, +B: List<&2, Nat>) -> Type:
+  @q:List<&2, Step> -> {pv(q, A, B) == True{} : Bool} -> {Nat.is_le(c, pc(q)) == True{} : Bool}
+
+# Stage 1: a valid script is an edit path of the same cost
+# --------------------------------------------------------
+
+def reps(n: Nat, +st: Step, rest: List<&2, Step>) -> List<&2, Step>:
+  match n:
+    case 0n:
+      rest
+    case 1n+p:
+      st <> reps(p, st, rest)
+
+def s2p(s: List<&2, Xd.Hunk>, +at1: Nat, +at2: Nat, +n1: Nat) -> List<&2, Step>:
+  match s:
+    case Nil{}:
+      reps(Nat.sub(n1, at1), SM{}, Nil{})
+    case Xd.Hunk{+i1, +i2, +c1, +c2} <> t:
+      reps(Nat.sub(i1, at1), SM{}, reps(c1, SD{}, reps(c2, SI{}, s2p(t, Nat.add(i1, c1), Nat.add(i2, c2), n1))))
+
+def pc_m(n: Nat, +X: List<&2, Step>) -> {pc(reps(n, SM{}, X)) == pc(X) : Nat}:
+  match n:
+    case 0n:
+      {==}
+    case 1n+p:
+      pc_m(p, X)
+
+def pc_d(+n: Nat, +X: List<&2, Step>) -> {pc(reps(n, SD{}, X)) == Nat.add(n, pc(X)) : Nat}:
+  match n:
+    case 0n:
+      {==}
+    case 1n+p:
+      Equal.cong(Nat, Nat, z => 1n+z, pc(reps(p, SD{}, X)), Nat.add(p, pc(X)), pc_d(p, X))
+
+def pc_i(+n: Nat, +X: List<&2, Step>) -> {pc(reps(n, SI{}, X)) == Nat.add(n, pc(X)) : Nat}:
+  match n:
+    case 0n:
+      {==}
+    case 1n+p:
+      Equal.cong(Nat, Nat, z => 1n+z, pc(reps(p, SI{}, X)), Nat.add(p, pc(X)), pc_i(p, X))
+
+def s2p_cost(s: List<&2, Xd.Hunk>, +at1: Nat, +at2: Nat, +n1: Nat) -> {pc(s2p(s, at1, at2, n1)) == Spec.cost(s) : Nat}:
+  match s:
+    case Nil{}:
+      pc_m(Nat.sub(n1, at1), Nil{})
+    case Xd.Hunk{+i1, +i2, +c1, +c2} <> +t:
+      +X = s2p(t, Nat.add(i1, c1), Nat.add(i2, c2), n1)
+      +I = reps(c2, SI{}, X)
+      +D = reps(c1, SD{}, I)
+      Equal.trans(Nat, pc(reps(Nat.sub(i1, at1), SM{}, D)), pc(D), Nat.add(Nat.add(c1, c2), Spec.cost(t)),
+        pc_m(Nat.sub(i1, at1), D),
+        Equal.trans(Nat, pc(D), Nat.add(c1, pc(I)), Nat.add(Nat.add(c1, c2), Spec.cost(t)),
+          pc_d(c1, I),
+          Equal.trans(Nat, Nat.add(c1, pc(I)), Nat.add(c1, Nat.add(c2, pc(X))), Nat.add(Nat.add(c1, c2), Spec.cost(t)),
+            Equal.cong(Nat, Nat, z => Nat.add(c1, z), pc(I), Nat.add(c2, pc(X)), pc_i(c2, X)),
+            Equal.trans(Nat, Nat.add(c1, Nat.add(c2, pc(X))), Nat.add(c1, Nat.add(c2, Spec.cost(t))), Nat.add(Nat.add(c1, c2), Spec.cost(t)),
+              Equal.cong(Nat, Nat, z => Nat.add(c1, Nat.add(c2, z)), pc(X), Spec.cost(t), s2p_cost(t, Nat.add(i1, c1), Nat.add(i2, c2), n1)),
+              sy(Nat, Nat.add(Nat.add(c1, c2), Spec.cost(t)), Nat.add(c1, Nat.add(c2, Spec.cost(t))), add_assoc(c1, c2, Spec.cost(t)))))))
+
+def pv_self(+A: List<&2, Nat>) -> {pv(reps(List.length(&2, Nat, A), SM{}, Nil{}), A, A) == True{} : Bool}:
+  match A:
+    case Nil{}:
+      {==}
+    case +x <> +t:
+      and_mk(Nat.is_eq(x, x), pv(reps(List.length(&2, Nat, t), SM{}, Nil{}), t, t), is_eq_refl(x), pv_self(t))
+
+def pv_gap(+T: List<&2, Nat>, +X: List<&2, Step>, +A2: List<&2, Nat>, +B2: List<&2, Nat>, e: {pv(X, A2, B2) == True{} : Bool}) -> {pv(reps(List.length(&2, Nat, T), SM{}, X), List.append(&2, Nat, T, A2), List.append(&2, Nat, T, B2)) == True{} : Bool}:
+  match T:
+    case Nil{}:
+      e
+    case +x <> +t:
+      and_mk(Nat.is_eq(x, x), pv(reps(List.length(&2, Nat, t), SM{}, X), List.append(&2, Nat, t, A2), List.append(&2, Nat, t, B2)), is_eq_refl(x), pv_gap(t, X, A2, B2, e))
+
+def pv_del(+T: List<&2, Nat>, +X: List<&2, Step>, +A2: List<&2, Nat>, +B: List<&2, Nat>, e: {pv(X, A2, B) == True{} : Bool}) -> {pv(reps(List.length(&2, Nat, T), SD{}, X), List.append(&2, Nat, T, A2), B) == True{} : Bool}:
+  match T:
+    case Nil{}:
+      e
+    case _ <> +t:
+      pv_del(t, X, A2, B, e)
+
+def pv_ins(+T: List<&2, Nat>, +X: List<&2, Step>, +A: List<&2, Nat>, +B2: List<&2, Nat>, e: {pv(X, A, B2) == True{} : Bool}) -> {pv(reps(List.length(&2, Nat, T), SI{}, X), A, List.append(&2, Nat, T, B2)) == True{} : Bool}:
+  match T:
+    case Nil{}:
+      e
+    case _ <> +t:
+      pv_ins(t, X, A, B2, e)
+
+def sub_sub(+at: Nat, +i: Nat, +n: Nat, +c: Nat, h: {Nat.is_le(at, i) == True{} : Bool}) -> {Nat.sub(Nat.sub(n, at), Nat.add(Nat.sub(i, at), c)) == Nat.sub(n, Nat.add(i, c)) : Nat}:
+  match at i n:
+    case 0n _ _:
+      %sy(Nat, Nat.sub(n, 0n), n, sub_zero(n)) : {Nat.sub(_, Nat.add(Nat.sub(i, 0n), c)) == Nat.sub(n, Nat.add(i, c)) : Nat}
+      %sy(Nat, Nat.sub(i, 0n), i, sub_zero(i)) : {Nat.sub(n, Nat.add(_, c)) == Nat.sub(n, Nat.add(i, c)) : Nat}
+      {==}
+    case 1n+a 0n _:
+      ex_ft({Nat.sub(Nat.sub(n, 1n+a), Nat.add(Nat.sub(0n, 1n+a), c)) == Nat.sub(n, Nat.add(0n, c)) : Nat}, h)
+    case 1n+a 1n+b 0n:
+      {==}
+    case 1n+a 1n+b 1n+m:
+      sub_sub(a, b, m, c, h)
+
+def le_bound(+at: Nat, +i: Nat, +n: Nat, +c: Nat, h: {Nat.is_le(at, i) == True{} : Bool}, hn: {Nat.is_le(Nat.add(i, c), n) == True{} : Bool}) -> {Nat.is_le(Nat.add(Nat.sub(i, at), c), Nat.sub(n, at)) == True{} : Bool}:
+  match at i n:
+    case 0n _ _:
+      %sy(Nat, Nat.sub(i, 0n), i, sub_zero(i)) : {Nat.is_le(Nat.add(_, c), Nat.sub(n, 0n)) == True{} : Bool}
+      %sy(Nat, Nat.sub(n, 0n), n, sub_zero(n)) : {Nat.is_le(Nat.add(i, c), _) == True{} : Bool}
+      hn
+    case 1n+a 0n _:
+      ex_ft({Nat.is_le(Nat.add(Nat.sub(0n, 1n+a), c), Nat.sub(n, 1n+a)) == True{} : Bool}, h)
+    case 1n+a 1n+b 0n:
+      ex_ft({Nat.is_le(Nat.add(Nat.sub(1n+b, 1n+a), c), Nat.sub(0n, 1n+a)) == True{} : Bool}, hn)
+    case 1n+a 1n+b 1n+m:
+      le_bound(a, b, m, c, h, hn)
+
+def le_add_left(+a: Nat, +b: Nat, +c: Nat, h: {Nat.is_le(Nat.add(a, b), c) == True{} : Bool}) -> {Nat.is_le(a, c) == True{} : Bool}:
+  le_trans(a, Nat.add(a, b), c, le_add_r(a, b), h)
+
+def sub_le_r(+g: Nat, +c: Nat, +N: Nat, h: {Nat.is_le(Nat.add(g, c), N) == True{} : Bool}) -> {Nat.is_le(c, Nat.sub(N, g)) == True{} : Bool}:
+  match g N:
+    case 0n _:
+      %sy(Nat, Nat.sub(N, 0n), N, sub_zero(N)) : {Nat.is_le(c, _) == True{} : Bool}
+      h
+    case 1n+p 0n:
+      ex_ft({Nat.is_le(c, Nat.sub(0n, 1n+p)) == True{} : Bool}, h)
+    case 1n+p 1n+m:
+      sub_le_r(p, c, m, h)
+
+def wf_1(+l1: Bool, +l2: Bool, +eq: Bool, +fo: Bool, +pos: Bool, -r: Bool, +w: {Bool.and(Bool.and(Bool.and(Bool.and(Bool.and(l1, l2), eq), fo), pos), r) == True{} : Bool}) -> {l1 == True{} : Bool}:
+  and_l(l1, l2, and_l(Bool.and(l1, l2), eq, and_l(Bool.and(Bool.and(l1, l2), eq), fo, and_l(Bool.and(Bool.and(Bool.and(l1, l2), eq), fo), pos, and_l(Bool.and(Bool.and(Bool.and(Bool.and(l1, l2), eq), fo), pos), r, w)))))
+
+def wf_2(+l1: Bool, +l2: Bool, +eq: Bool, +fo: Bool, +pos: Bool, -r: Bool, +w: {Bool.and(Bool.and(Bool.and(Bool.and(Bool.and(l1, l2), eq), fo), pos), r) == True{} : Bool}) -> {l2 == True{} : Bool}:
+  and_r(l1, l2, and_l(Bool.and(l1, l2), eq, and_l(Bool.and(Bool.and(l1, l2), eq), fo, and_l(Bool.and(Bool.and(Bool.and(l1, l2), eq), fo), pos, and_l(Bool.and(Bool.and(Bool.and(Bool.and(l1, l2), eq), fo), pos), r, w)))))
+
+def wf_3(+l1: Bool, +l2: Bool, +eq: Bool, +fo: Bool, +pos: Bool, -r: Bool, +w: {Bool.and(Bool.and(Bool.and(Bool.and(Bool.and(l1, l2), eq), fo), pos), r) == True{} : Bool}) -> {eq == True{} : Bool}:
+  and_r(Bool.and(l1, l2), eq, and_l(Bool.and(Bool.and(l1, l2), eq), fo, and_l(Bool.and(Bool.and(Bool.and(l1, l2), eq), fo), pos, and_l(Bool.and(Bool.and(Bool.and(Bool.and(l1, l2), eq), fo), pos), r, w))))
+
+def wf_r(+l1: Bool, +l2: Bool, +eq: Bool, +fo: Bool, +pos: Bool, -r: Bool, +w: {Bool.and(Bool.and(Bool.and(Bool.and(Bool.and(l1, l2), eq), fo), pos), r) == True{} : Bool}) -> {r == True{} : Bool}:
+  and_r(Bool.and(Bool.and(Bool.and(Bool.and(l1, l2), eq), fo), pos), r, w)
+
+def wf_bound(s: List<&2, Xd.Hunk>, +f: Bool, +at1: Nat, +at2: Nat, +n1: Nat, +n2: Nat, +w: {Spec.wf(s, f, at1, at2, n1, n2) == True{} : Bool}) -> {Bool.and(Nat.is_le(at1, n1), Nat.is_le(at2, n2)) == True{} : Bool}:
+  match s:
+    case Nil{}:
+      and_l(Bool.and(Nat.is_le(at1, n1), Nat.is_le(at2, n2)), Nat.is_eq(Nat.sub(n1, at1), Nat.sub(n2, at2)), w)
+    case Xd.Hunk{+h1, +h2, +c1, +c2} <> +t:
+      +ih = {wf_bound(t, False{}, Nat.add(h1, c1), Nat.add(h2, c2), n1, n2, wf_r(Nat.is_le(at1, h1), Nat.is_le(at2, h2), Nat.is_eq(Nat.sub(h1, at1), Nat.sub(h2, at2)), Bool.or(f, Nat.is_lt(at1, h1)), Nat.is_le(1n, Nat.add(c1, c2)), Spec.wf(t, False{}, Nat.add(h1, c1), Nat.add(h2, c2), n1, n2), w)) : {Bool.and(Nat.is_le(Nat.add(h1, c1), n1), Nat.is_le(Nat.add(h2, c2), n2)) == True{} : Bool}}
+      and_mk(Nat.is_le(at1, n1), Nat.is_le(at2, n2),
+        le_trans(at1, h1, n1, wf_1(Nat.is_le(at1, h1), Nat.is_le(at2, h2), Nat.is_eq(Nat.sub(h1, at1), Nat.sub(h2, at2)), Bool.or(f, Nat.is_lt(at1, h1)), Nat.is_le(1n, Nat.add(c1, c2)), Spec.wf(t, False{}, Nat.add(h1, c1), Nat.add(h2, c2), n1, n2), w), le_add_left(h1, c1, n1, and_l(Nat.is_le(Nat.add(h1, c1), n1), Nat.is_le(Nat.add(h2, c2), n2), ih))),
+        le_trans(at2, h2, n2, wf_2(Nat.is_le(at1, h1), Nat.is_le(at2, h2), Nat.is_eq(Nat.sub(h1, at1), Nat.sub(h2, at2)), Bool.or(f, Nat.is_lt(at1, h1)), Nat.is_le(1n, Nat.add(c1, c2)), Spec.wf(t, False{}, Nat.add(h1, c1), Nat.add(h2, c2), n1, n2), w), le_add_left(h2, c2, n2, and_r(Nat.is_le(Nat.add(h1, c1), n1), Nat.is_le(Nat.add(h2, c2), n2), ih))))
+
+def drop_app1(+new: List<&2, Nat>, +R: List<&2, Nat>) -> {List.drop(&2, Nat, List.append(&2, Nat, new, R), List.length(&2, Nat, new)) == R : List<&2, Nat>}:
+  match new:
+    case Nil{}:
+      drop0(R)
+    case _ <> +t:
+      drop_app1(t, R)
+
+def drop_app2(+T: List<&2, Nat>, +new: List<&2, Nat>, +R: List<&2, Nat>) -> {List.drop(&2, Nat, List.append(&2, Nat, T, List.append(&2, Nat, new, R)), Nat.add(List.length(&2, Nat, T), List.length(&2, Nat, new))) == R : List<&2, Nat>}:
+  match T:
+    case Nil{}:
+      drop_app1(new, R)
+    case _ <> +t:
+      drop_app2(t, new, R)
+
+def h_pv(+X: List<&2, Step>, +A2: List<&2, Nat>, +B2: List<&2, Nat>, +R: List<&2, Nat>, e: {B2 == R : List<&2, Nat>}, h: {pv(X, A2, B2) == True{} : Bool}) -> {pv(X, A2, R) == True{} : Bool}:
+  %e : {pv(X, A2, _) == True{} : Bool}
+  h
+
+
+def h_step(+h1: Nat, +h2: Nat, +c1: Nat, +c2: Nat, +t: List<&2, Xd.Hunk>, +at1: Nat, +at2: Nat, +n1: Nat, +n2: Nat, +A: List<&2, Nat>, +B: List<&2, Nat>, +X: List<&2, Step>,
+  +l1: {Nat.is_le(at1, h1) == True{} : Bool}, +l2: {Nat.is_le(at2, h2) == True{} : Bool}, +eg: {Nat.sub(h1, at1) == Nat.sub(h2, at2) : Nat},
+  +b1: {Nat.is_le(Nat.add(h1, c1), n1) == True{} : Bool}, +b2: {Nat.is_le(Nat.add(h2, c2), n2) == True{} : Bool},
+  +ap: {Ap(Nat.sub(h1, at1), Nat.sub(h2, at2), t, h1, h2, c1, c2, A, B) == B : List<&2, Nat>}, +la: {List.length(&2, Nat, A) == Nat.sub(n1, at1) : Nat}, +lb: {List.length(&2, Nat, B) == Nat.sub(n2, at2) : Nat},
+  ih: {Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))) == List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2)) : List<&2, Nat>} -> {List.length(&2, Nat, List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1))) == Nat.sub(n1, Nat.add(h1, c1)) : Nat} -> {List.length(&2, Nat, List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))) == Nat.sub(n2, Nat.add(h2, c2)) : Nat} -> {pv(X, List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))) == True{} : Bool}) ->
+  {pv(reps(Nat.sub(h1, at1), SM{}, reps(c1, SD{}, reps(c2, SI{}, X))), A, B) == True{} : Bool}:
+  +bdA = {cast_right(Nat.add(Nat.sub(h1, at1), c1), List.length(&2, Nat, A), Nat.sub(n1, at1), sy(Nat, List.length(&2, Nat, A), Nat.sub(n1, at1), la), le_bound(at1, h1, n1, c1, l1, b1)) : {Nat.is_le(Nat.add(Nat.sub(h1, at1), c1), List.length(&2, Nat, A)) == True{} : Bool}}
+  +bdB = {cast_right(Nat.add(Nat.sub(h2, at2), c2), List.length(&2, Nat, B), Nat.sub(n2, at2), sy(Nat, List.length(&2, Nat, B), Nat.sub(n2, at2), lb), le_bound(at2, h2, n2, c2, l2, b2)) : {Nat.is_le(Nat.add(Nat.sub(h2, at2), c2), List.length(&2, Nat, B)) == True{} : Bool}}
+  +lenT = {take_len(A, Nat.sub(h1, at1), le_add_left(Nat.sub(h1, at1), c1, List.length(&2, Nat, A), bdA)) : {List.length(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1))) == Nat.sub(h1, at1) : Nat}}
+  +lenD = {take_len(List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1, cast_right(c1, List.length(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1))), Nat.sub(List.length(&2, Nat, A), Nat.sub(h1, at1)), sy(Nat, List.length(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1))), Nat.sub(List.length(&2, Nat, A), Nat.sub(h1, at1)), drop_len(A, Nat.sub(h1, at1))), sub_le_r(Nat.sub(h1, at1), c1, List.length(&2, Nat, A), bdA))) : {List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1)) == c1 : Nat}}
+  +lenN = {take_len(List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2, cast_right(c2, List.length(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2))), Nat.sub(List.length(&2, Nat, B), Nat.sub(h2, at2)), sy(Nat, List.length(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2))), Nat.sub(List.length(&2, Nat, B), Nat.sub(h2, at2)), drop_len(B, Nat.sub(h2, at2))), sub_le_r(Nat.sub(h2, at2), c2, List.length(&2, Nat, B), bdB))) : {List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2)) == c2 : Nat}}
+  +eB = {sy(List<&2, Nat>, List.append(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))))), B, ap) : {B == List.append(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))))) : List<&2, Nat>}}
+  +eK = {Equal.trans(Nat, Nat.add(Nat.sub(h2, at2), c2), Nat.add(List.length(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1))), c2), Nat.add(List.length(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1))), List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2))),
+      Equal.cong(Nat, Nat, z => Nat.add(z, c2), Nat.sub(h2, at2), List.length(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1))), sy(Nat, List.length(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1))), Nat.sub(h2, at2), Equal.trans(Nat, List.length(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1))), Nat.sub(h1, at1), Nat.sub(h2, at2), lenT, eg))),
+      Equal.cong(Nat, Nat, z => Nat.add(List.length(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1))), z), c2, List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2)), sy(Nat, List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2)), c2, lenN))) : {Nat.add(Nat.sub(h2, at2), c2) == Nat.add(List.length(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1))), List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2))) : Nat}}
+  +eR = {Equal.trans(List<&2, Nat>, List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2)), List.drop(&2, Nat, List.append(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))))), Nat.add(Nat.sub(h2, at2), c2)), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))),
+      Equal.cong(List<&2, Nat>, List<&2, Nat>, z => List.drop(&2, Nat, z, Nat.add(Nat.sub(h2, at2), c2)), B, List.append(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))))), eB),
+      Equal.trans(List<&2, Nat>, List.drop(&2, Nat, List.append(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))))), Nat.add(Nat.sub(h2, at2), c2)), List.drop(&2, Nat, List.append(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))))), Nat.add(List.length(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1))), List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2)))), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))),
+        Equal.cong(Nat, List<&2, Nat>, z => List.drop(&2, Nat, List.append(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))))), z), Nat.add(Nat.sub(h2, at2), c2), Nat.add(List.length(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1))), List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2))), eK),
+        drop_app2(List.take(&2, Nat, A, Nat.sub(h1, at1)), List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2)))))) : {List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2)) == Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))) : List<&2, Nat>}}
+  +eA = {Equal.trans(List<&2, Nat>, A, List.append(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1)), List.drop(&2, Nat, A, Nat.sub(h1, at1))), List.append(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)))),
+      sy(List<&2, Nat>, List.append(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1)), List.drop(&2, Nat, A, Nat.sub(h1, at1))), A, take_drop(A, Nat.sub(h1, at1))),
+      Equal.cong(List<&2, Nat>, List<&2, Nat>, z => List.append(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1)), z), List.drop(&2, Nat, A, Nat.sub(h1, at1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1))),
+        Equal.trans(List<&2, Nat>, List.drop(&2, Nat, A, Nat.sub(h1, at1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1), List.drop(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1))),
+          sy(List<&2, Nat>, List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1), List.drop(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1)), List.drop(&2, Nat, A, Nat.sub(h1, at1)), take_drop(List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1)),
+          Equal.cong(List<&2, Nat>, List<&2, Nat>, z => List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1), z), List.drop(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), drop_drop(A, Nat.sub(h1, at1), c1))))) : {A == List.append(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)))) : List<&2, Nat>}}
+  +pvB = {ih(sy(List<&2, Nat>, List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2)), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))), eR),
+      Equal.trans(Nat, List.length(&2, Nat, List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1))), Nat.sub(List.length(&2, Nat, A), Nat.add(Nat.sub(h1, at1), c1)), Nat.sub(n1, Nat.add(h1, c1)), drop_len(A, Nat.add(Nat.sub(h1, at1), c1)),
+        Equal.trans(Nat, Nat.sub(List.length(&2, Nat, A), Nat.add(Nat.sub(h1, at1), c1)), Nat.sub(Nat.sub(n1, at1), Nat.add(Nat.sub(h1, at1), c1)), Nat.sub(n1, Nat.add(h1, c1)),
+          Equal.cong(Nat, Nat, z => Nat.sub(z, Nat.add(Nat.sub(h1, at1), c1)), List.length(&2, Nat, A), Nat.sub(n1, at1), la),
+          sub_sub(at1, h1, n1, c1, l1))),
+      Equal.trans(Nat, List.length(&2, Nat, List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))), Nat.sub(List.length(&2, Nat, B), Nat.add(Nat.sub(h2, at2), c2)), Nat.sub(n2, Nat.add(h2, c2)), drop_len(B, Nat.add(Nat.sub(h2, at2), c2)),
+        Equal.trans(Nat, Nat.sub(List.length(&2, Nat, B), Nat.add(Nat.sub(h2, at2), c2)), Nat.sub(Nat.sub(n2, at2), Nat.add(Nat.sub(h2, at2), c2)), Nat.sub(n2, Nat.add(h2, c2)),
+          Equal.cong(Nat, Nat, z => Nat.sub(z, Nat.add(Nat.sub(h2, at2), c2)), List.length(&2, Nat, B), Nat.sub(n2, at2), lb),
+          sub_sub(at2, h2, n2, c2, l2)))) : {pv(X, List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))) == True{} : Bool}}
+  %lenT : {pv(reps(_, SM{}, reps(c1, SD{}, reps(c2, SI{}, X))), A, B) == True{} : Bool}
+  %lenD : {pv(reps(List.length(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1))), SM{}, reps(_, SD{}, reps(c2, SI{}, X))), A, B) == True{} : Bool}
+  %lenN : {pv(reps(List.length(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1))), SM{}, reps(List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1)), SD{}, reps(_, SI{}, X))), A, B) == True{} : Bool}
+  %sy(List<&2, Nat>, A, List.append(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)))), eA) : {pv(reps(List.length(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1))), SM{}, reps(List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1)), SD{}, reps(List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2)), SI{}, X))), _, B) == True{} : Bool}
+  %ap : {pv(reps(List.length(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1))), SM{}, reps(List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1)), SD{}, reps(List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2)), SI{}, X))), List.append(&2, Nat, List.take(&2, Nat, A, Nat.sub(h1, at1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)))), _) == True{} : Bool}
+  pv_gap(List.take(&2, Nat, A, Nat.sub(h1, at1)), reps(List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1)), SD{}, reps(List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2)), SI{}, X)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1))), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2)))),
+    pv_del(List.take(&2, Nat, List.drop(&2, Nat, A, Nat.sub(h1, at1)), c1), reps(List.length(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2)), SI{}, X), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), List.append(&2, Nat, List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2)))),
+      pv_ins(List.take(&2, Nat, List.drop(&2, Nat, B, Nat.sub(h2, at2)), c2), X, List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))), h_pv(X, List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2)), Spec.apply(t, Nat.add(h1, c1), List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), Nat.add(h2, c2), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2))), eR, pvB))))
+
+
+def s2p_ok(s: List<&2, Xd.Hunk>, +f: Bool, +at1: Nat, +at2: Nat, +n1: Nat, +n2: Nat, +A: List<&2, Nat>, +B: List<&2, Nat>, +w: {Spec.wf(s, f, at1, at2, n1, n2) == True{} : Bool},
+  +ap: {Spec.apply(s, at1, A, at2, B) == B : List<&2, Nat>}, +la: {List.length(&2, Nat, A) == Nat.sub(n1, at1) : Nat}, +lb: {List.length(&2, Nat, B) == Nat.sub(n2, at2) : Nat}) ->
+  {pv(s2p(s, at1, at2, n1), A, B) == True{} : Bool}:
+  match s:
+    case Nil{}:
+      %la : {pv(reps(_, SM{}, Nil{}), A, B) == True{} : Bool}
+      %ap : {pv(reps(List.length(&2, Nat, A), SM{}, Nil{}), A, _) == True{} : Bool}
+      pv_self(A)
+    case Xd.Hunk{+h1, +h2, +c1, +c2} <> +t:
+      +bd = {wf_bound(t, False{}, Nat.add(h1, c1), Nat.add(h2, c2), n1, n2, wf_r(Nat.is_le(at1, h1), Nat.is_le(at2, h2), Nat.is_eq(Nat.sub(h1, at1), Nat.sub(h2, at2)), Bool.or(f, Nat.is_lt(at1, h1)), Nat.is_le(1n, Nat.add(c1, c2)), Spec.wf(t, False{}, Nat.add(h1, c1), Nat.add(h2, c2), n1, n2), w)) : {Bool.and(Nat.is_le(Nat.add(h1, c1), n1), Nat.is_le(Nat.add(h2, c2), n2)) == True{} : Bool}}
+      h_step(h1, h2, c1, c2, t, at1, at2, n1, n2, A, B, s2p(t, Nat.add(h1, c1), Nat.add(h2, c2), n1),
+        wf_1(Nat.is_le(at1, h1), Nat.is_le(at2, h2), Nat.is_eq(Nat.sub(h1, at1), Nat.sub(h2, at2)), Bool.or(f, Nat.is_lt(at1, h1)), Nat.is_le(1n, Nat.add(c1, c2)), Spec.wf(t, False{}, Nat.add(h1, c1), Nat.add(h2, c2), n1, n2), w), wf_2(Nat.is_le(at1, h1), Nat.is_le(at2, h2), Nat.is_eq(Nat.sub(h1, at1), Nat.sub(h2, at2)), Bool.or(f, Nat.is_lt(at1, h1)), Nat.is_le(1n, Nat.add(c1, c2)), Spec.wf(t, False{}, Nat.add(h1, c1), Nat.add(h2, c2), n1, n2), w), nat_eq(Nat.sub(h1, at1), Nat.sub(h2, at2), wf_3(Nat.is_le(at1, h1), Nat.is_le(at2, h2), Nat.is_eq(Nat.sub(h1, at1), Nat.sub(h2, at2)), Bool.or(f, Nat.is_lt(at1, h1)), Nat.is_le(1n, Nat.add(c1, c2)), Spec.wf(t, False{}, Nat.add(h1, c1), Nat.add(h2, c2), n1, n2), w)),
+        and_l(Nat.is_le(Nat.add(h1, c1), n1), Nat.is_le(Nat.add(h2, c2), n2), bd), and_r(Nat.is_le(Nat.add(h1, c1), n1), Nat.is_le(Nat.add(h2, c2), n2), bd),
+        ap, la, lb,
+        ap2 => la2 => lb2 => s2p_ok(t, False{}, Nat.add(h1, c1), Nat.add(h2, c2), n1, n2, List.drop(&2, Nat, A, Nat.add(Nat.sub(h1, at1), c1)), List.drop(&2, Nat, B, Nat.add(Nat.sub(h2, at2), c2)), wf_r(Nat.is_le(at1, h1), Nat.is_le(at2, h2), Nat.is_eq(Nat.sub(h1, at1), Nat.sub(h2, at2)), Bool.or(f, Nat.is_lt(at1, h1)), Nat.is_le(1n, Nat.add(c1, c2)), Spec.wf(t, False{}, Nat.add(h1, c1), Nat.add(h2, c2), n1, n2), w), ap2, la2, lb2))
+
+def min_go(+ind: Bool, +a: List<&2, Xd.Rec>, +b: List<&2, Xd.Rec>, +s: List<&2, Xd.Hunk>, +w: {Spec.wf(s, True{}, 0n, 0n, List.length(&2, Xd.Rec, a), List.length(&2, Xd.Rec, b)) == True{} : Bool}, +ap: {Spec.apply(s, 0n, Spec.ids(a), 0n, Spec.ids(b)) == Spec.ids(b) : List<&2, Nat>},
+  lb: PLB(ch(Xd.compare(True{}, a, b)), Spec.ids(a), Spec.ids(b))) ->
+  {Nat.is_le(Spec.cost(Xd.diff(Xd.Flags{True{}, ind}, a, b)), Spec.cost(s)) == True{} : Bool}:
+  +q = s2p(s, 0n, 0n, List.length(&2, Xd.Rec, a))
+  +la = {Equal.trans(Nat, List.length(&2, Nat, Spec.ids(a)), List.length(&2, Xd.Rec, a), Nat.sub(List.length(&2, Xd.Rec, a), 0n), ids_len(a), sy(Nat, Nat.sub(List.length(&2, Xd.Rec, a), 0n), List.length(&2, Xd.Rec, a), sub_zero(List.length(&2, Xd.Rec, a)))) : {List.length(&2, Nat, Spec.ids(a)) == Nat.sub(List.length(&2, Xd.Rec, a), 0n) : Nat}}
+  +lbn = {Equal.trans(Nat, List.length(&2, Nat, Spec.ids(b)), List.length(&2, Xd.Rec, b), Nat.sub(List.length(&2, Xd.Rec, b), 0n), ids_len(b), sy(Nat, Nat.sub(List.length(&2, Xd.Rec, b), 0n), List.length(&2, Xd.Rec, b), sub_zero(List.length(&2, Xd.Rec, b)))) : {List.length(&2, Nat, Spec.ids(b)) == Nat.sub(List.length(&2, Xd.Rec, b), 0n) : Nat}}
+  %sy(Nat, Spec.cost(Xd.diff(Xd.Flags{True{}, ind}, a, b)), ch(Xd.compare(True{}, a, b)), v_c(Xd.diff(Xd.Flags{True{}, ind}, a, b), a, b, ch(Xd.compare(True{}, a, b)), dvalid(Xd.Flags{True{}, ind}, a, b))) : {Nat.is_le(_, Spec.cost(s)) == True{} : Bool}
+  %s2p_cost(s, 0n, 0n, List.length(&2, Xd.Rec, a)) : {Nat.is_le(ch(Xd.compare(True{}, a, b)), _) == True{} : Bool}
+  lb(q, s2p_ok(s, True{}, 0n, 0n, List.length(&2, Xd.Rec, a), List.length(&2, Xd.Rec, b), Spec.ids(a), Spec.ids(b), w, ap, la, lbn))
+
+def min_lb(+ind: Bool, +a: List<&2, Xd.Rec>, +b: List<&2, Xd.Rec>, +s: List<&2, Xd.Hunk>, v: Spec.Valid(s, a, b), lb: PLB(ch(Xd.compare(True{}, a, b)), Spec.ids(a), Spec.ids(b))) ->
+  {Nat.is_le(Spec.cost(Xd.diff(Xd.Flags{True{}, ind}, a, b)), Spec.cost(s)) == True{} : Bool}:
+  match v:
+    case (w, ap):
+      min_go(ind, a, b, s, w, ap, lb)
+
+# Stage 2: a shared head or tail keeps the lower bound
+# ----------------------------------------------------
+
+def db(q: List<&2, Step>) -> List<&2, Step>:
+  match q:
+    case Nil{}:
+      Nil{}
+    case SD{} <> t:
+      SD{} <> db(t)
+    case SI{} <> t:
+      t
+    case SM{} <> t:
+      SD{} <> t
+
+def da(q: List<&2, Step>) -> List<&2, Step>:
+  match q:
+    case Nil{}:
+      Nil{}
+    case SD{} <> t:
+      t
+    case SI{} <> t:
+      SI{} <> da(t)
+    case SM{} <> t:
+      SI{} <> t
+
+def db_v(+q: List<&2, Step>, +a: List<&2, Nat>, +x: Nat, +b: List<&2, Nat>, +e: {pv(q, a, x <> b) == True{} : Bool}) -> {pv(db(q), a, b) == True{} : Bool}:
+  match q a:
+    case Nil{} Nil{}:
+      ex_ft({pv(Nil{}, Nil{}, b) == True{} : Bool}, e)
+    case Nil{} _ <> _:
+      ex_ft({pv(Nil{}, a, b) == True{} : Bool}, e)
+    case SD{} <> _ Nil{}:
+      ex_ft({pv(db(q), Nil{}, b) == True{} : Bool}, e)
+    case SD{} <> +t _ <> +r:
+      db_v(t, r, x, b, e)
+    case SI{} <> _ _:
+      e
+    case SM{} <> _ Nil{}:
+      ex_ft({pv(db(q), Nil{}, b) == True{} : Bool}, e)
+    case SM{} <> +t +y <> +r:
+      and_r(Nat.is_eq(y, x), pv(t, r, b), e)
+
+def da_v(+q: List<&2, Step>, +x: Nat, +a: List<&2, Nat>, +b: List<&2, Nat>, +e: {pv(q, x <> a, b) == True{} : Bool}) -> {pv(da(q), a, b) == True{} : Bool}:
+  match q b:
+    case Nil{} Nil{}:
+      ex_ft({pv(Nil{}, a, Nil{}) == True{} : Bool}, e)
+    case Nil{} _ <> _:
+      ex_ft({pv(Nil{}, a, b) == True{} : Bool}, e)
+    case SD{} <> _ _:
+      e
+    case SI{} <> _ Nil{}:
+      ex_ft({pv(da(q), a, Nil{}) == True{} : Bool}, e)
+    case SI{} <> +t _ <> +r:
+      da_v(t, x, a, r, e)
+    case SM{} <> _ Nil{}:
+      ex_ft({pv(da(q), a, Nil{}) == True{} : Bool}, e)
+    case SM{} <> +t +y <> +r:
+      and_r(Nat.is_eq(x, y), pv(t, a, r), e)
+
+def db_c(+q: List<&2, Step>) -> {Nat.is_le(pc(db(q)), 1n+pc(q)) == True{} : Bool}:
+  match q:
+    case Nil{}:
+      {==}
+    case SD{} <> +t:
+      db_c(t)
+    case SI{} <> +t:
+      le_step(pc(t), 1n+pc(t), le_succ(pc(t)))
+    case SM{} <> +t:
+      le_refl(pc(t))
+
+def da_c(+q: List<&2, Step>) -> {Nat.is_le(pc(da(q)), 1n+pc(q)) == True{} : Bool}:
+  match q:
+    case Nil{}:
+      {==}
+    case SD{} <> +t:
+      le_step(pc(t), 1n+pc(t), le_succ(pc(t)))
+    case SI{} <> +t:
+      da_c(t)
+    case SM{} <> +t:
+      le_refl(pc(t))
+
+def hdp(q: List<&2, Step>) -> List<&2, Step>:
+  match q:
+    case Nil{}:
+      Nil{}
+    case SM{} <> t:
+      t
+    case SD{} <> t:
+      db(t)
+    case SI{} <> t:
+      da(t)
+
+def hdp_v(+q: List<&2, Step>, +x: Nat, +a: List<&2, Nat>, +b: List<&2, Nat>, +e: {pv(q, x <> a, x <> b) == True{} : Bool}) -> {pv(hdp(q), a, b) == True{} : Bool}:
+  match q:
+    case Nil{}:
+      ex_ft({pv(Nil{}, a, b) == True{} : Bool}, e)
+    case SM{} <> +t:
+      and_r(Nat.is_eq(x, x), pv(t, a, b), e)
+    case SD{} <> +t:
+      db_v(t, a, x, b, e)
+    case SI{} <> +t:
+      da_v(t, x, a, b, e)
+
+def hdp_c(+q: List<&2, Step>) -> {Nat.is_le(pc(hdp(q)), pc(q)) == True{} : Bool}:
+  match q:
+    case Nil{}:
+      {==}
+    case SM{} <> +t:
+      le_refl(pc(t))
+    case SD{} <> +t:
+      db_c(t)
+    case SI{} <> +t:
+      da_c(t)
+
+def lb_head(+c: Nat, +x: Nat, +a: List<&2, Nat>, +b: List<&2, Nat>, lb: PLB(c, a, b)) -> PLB(c, x <> a, x <> b):
+  +q => +v => le_trans(c, pc(hdp(q)), pc(q), lb(hdp(q), hdp_v(q, x, a, b, v)), hdp_c(q))
+
+def lb_pre(+P: List<&2, Nat>, +c: Nat, +a: List<&2, Nat>, +b: List<&2, Nat>, lb: PLB(c, a, b)) -> PLB(c, List.append(&2, Nat, P, a), List.append(&2, Nat, P, b)):
+  match P:
+    case Nil{}:
+      lb
+    case +x <> +t:
+      lb_head(c, x, List.append(&2, Nat, t, a), List.append(&2, Nat, t, b), lb_pre(t, c, a, b, lb))
+
+def pv_app(+p1: List<&2, Step>, +p2: List<&2, Step>, +a1: List<&2, Nat>, +a2: List<&2, Nat>, +b1: List<&2, Nat>, +b2: List<&2, Nat>, +e1: {pv(p1, a1, b1) == True{} : Bool}, e2: {pv(p2, a2, b2) == True{} : Bool}) ->
+  {pv(List.append(&2, Step, p1, p2), List.append(&2, Nat, a1, a2), List.append(&2, Nat, b1, b2)) == True{} : Bool}:
+  match p1 a1 b1:
+    case Nil{} Nil{} Nil{}:
+      e2
+    case Nil{} Nil{} _ <> _:
+      ex_ft({pv(p2, a2, List.append(&2, Nat, b1, b2)) == True{} : Bool}, e1)
+    case Nil{} _ <> _ _:
+      ex_ft({pv(p2, List.append(&2, Nat, a1, a2), List.append(&2, Nat, b1, b2)) == True{} : Bool}, e1)
+    case SD{} <> _ Nil{} _:
+      ex_ft({pv(List.append(&2, Step, p1, p2), a2, List.append(&2, Nat, b1, b2)) == True{} : Bool}, e1)
+    case SD{} <> +t _ <> +a _:
+      pv_app(t, p2, a, a2, b1, b2, e1, e2)
+    case SI{} <> _ _ Nil{}:
+      ex_ft({pv(List.append(&2, Step, p1, p2), List.append(&2, Nat, a1, a2), b2) == True{} : Bool}, e1)
+    case SI{} <> +t _ _ <> +b:
+      pv_app(t, p2, a1, a2, b, b2, e1, e2)
+    case SM{} <> _ Nil{} _:
+      ex_ft({pv(List.append(&2, Step, p1, p2), a2, List.append(&2, Nat, b1, b2)) == True{} : Bool}, e1)
+    case SM{} <> _ _ <> _ Nil{}:
+      ex_ft({pv(List.append(&2, Step, p1, p2), List.append(&2, Nat, a1, a2), b2) == True{} : Bool}, e1)
+    case SM{} <> +t +x <> +a +y <> +b:
+      and_mk(Nat.is_eq(x, y), pv(List.append(&2, Step, t, p2), List.append(&2, Nat, a, a2), List.append(&2, Nat, b, b2)), and_l(Nat.is_eq(x, y), pv(t, a, b), e1), pv_app(t, p2, a, a2, b, b2, and_r(Nat.is_eq(x, y), pv(t, a, b), e1), e2))
+
+def pc_app(+p1: List<&2, Step>, +p2: List<&2, Step>) -> {pc(List.append(&2, Step, p1, p2)) == Nat.add(pc(p1), pc(p2)) : Nat}:
+  match p1:
+    case Nil{}:
+      {==}
+    case SD{} <> +t:
+      Equal.cong(Nat, Nat, z => 1n+z, pc(List.append(&2, Step, t, p2)), Nat.add(pc(t), pc(p2)), pc_app(t, p2))
+    case SI{} <> +t:
+      Equal.cong(Nat, Nat, z => 1n+z, pc(List.append(&2, Step, t, p2)), Nat.add(pc(t), pc(p2)), pc_app(t, p2))
+    case SM{} <> +t:
+      pc_app(t, p2)
+
+def prev(q: List<&2, Step>) -> List<&2, Step>:
+  match q:
+    case Nil{}:
+      Nil{}
+    case h <> t:
+      List.append(&2, Step, prev(t), [h])
+
+def rev_cons(+x: Nat, +a: List<&2, Nat>) -> {List.append(&2, Nat, List.reverse(&2, Nat, a), [x]) == List.reverse(&2, Nat, x <> a) : List<&2, Nat>}:
+  sy(List<&2, Nat>, List.reverse(&2, Nat, x <> a), List.append(&2, Nat, List.reverse(&2, Nat, a), [x]), rev_go(a, [x]))
+
+def rev_nil_r(+A: List<&2, Nat>) -> {List.append(&2, Nat, List.reverse(&2, Nat, A), Nil{}) == List.reverse(&2, Nat, A) : List<&2, Nat>}:
+  app_nil(&2, Nat, List.reverse(&2, Nat, A))
+
+def pv_rev(+q: List<&2, Step>, +A: List<&2, Nat>, +B: List<&2, Nat>, +e: {pv(q, A, B) == True{} : Bool}) -> {pv(prev(q), List.reverse(&2, Nat, A), List.reverse(&2, Nat, B)) == True{} : Bool}:
+  match q A B:
+    case Nil{} Nil{} Nil{}:
+      {==}
+    case Nil{} Nil{} _ <> _:
+      ex_ft({pv(prev(Nil{}), List.reverse(&2, Nat, Nil{}), List.reverse(&2, Nat, B)) == True{} : Bool}, e)
+    case Nil{} _ <> _ _:
+      ex_ft({pv(prev(Nil{}), List.reverse(&2, Nat, A), List.reverse(&2, Nat, B)) == True{} : Bool}, e)
+    case SD{} <> _ Nil{} _:
+      ex_ft({pv(prev(q), List.reverse(&2, Nat, Nil{}), List.reverse(&2, Nat, B)) == True{} : Bool}, e)
+    case SD{} <> +t +x <> +a _:
+      %rev_cons(x, a) : {pv(List.append(&2, Step, prev(t), [SD{}]), _, List.reverse(&2, Nat, B)) == True{} : Bool}
+      %rev_nil_r(B) : {pv(List.append(&2, Step, prev(t), [SD{}]), List.append(&2, Nat, List.reverse(&2, Nat, a), [x]), _) == True{} : Bool}
+      pv_app(prev(t), [SD{}], List.reverse(&2, Nat, a), [x], List.reverse(&2, Nat, B), Nil{}, pv_rev(t, a, B, e), {==})
+    case SI{} <> _ _ Nil{}:
+      ex_ft({pv(prev(q), List.reverse(&2, Nat, A), List.reverse(&2, Nat, Nil{})) == True{} : Bool}, e)
+    case SI{} <> +t _ +y <> +b:
+      %rev_nil_r(A) : {pv(List.append(&2, Step, prev(t), [SI{}]), _, List.reverse(&2, Nat, B)) == True{} : Bool}
+      %rev_cons(y, b) : {pv(List.append(&2, Step, prev(t), [SI{}]), List.append(&2, Nat, List.reverse(&2, Nat, A), Nil{}), _) == True{} : Bool}
+      pv_app(prev(t), [SI{}], List.reverse(&2, Nat, A), Nil{}, List.reverse(&2, Nat, b), [y], pv_rev(t, A, b, e), {==})
+    case SM{} <> _ Nil{} _:
+      ex_ft({pv(prev(q), List.reverse(&2, Nat, Nil{}), List.reverse(&2, Nat, B)) == True{} : Bool}, e)
+    case SM{} <> _ _ <> _ Nil{}:
+      ex_ft({pv(prev(q), List.reverse(&2, Nat, A), List.reverse(&2, Nat, Nil{})) == True{} : Bool}, e)
+    case SM{} <> +t +x <> +a +y <> +b:
+      %rev_cons(x, a) : {pv(List.append(&2, Step, prev(t), [SM{}]), _, List.reverse(&2, Nat, B)) == True{} : Bool}
+      %rev_cons(y, b) : {pv(List.append(&2, Step, prev(t), [SM{}]), List.append(&2, Nat, List.reverse(&2, Nat, a), [x]), _) == True{} : Bool}
+      pv_app(prev(t), [SM{}], List.reverse(&2, Nat, a), [x], List.reverse(&2, Nat, b), [y], pv_rev(t, a, b, and_r(Nat.is_eq(x, y), pv(t, a, b), e)), and_mk(Nat.is_eq(x, y), True{}, and_l(Nat.is_eq(x, y), pv(t, a, b), e), {==}))
+
+def pc_rev(+q: List<&2, Step>) -> {pc(prev(q)) == pc(q) : Nat}:
+  match q:
+    case Nil{}:
+      {==}
+    case SD{} <> +t:
+      Equal.trans(Nat, pc(List.append(&2, Step, prev(t), [SD{}])), Nat.add(pc(prev(t)), 1n), 1n+pc(t), pc_app(prev(t), [SD{}]),
+        Equal.trans(Nat, Nat.add(pc(prev(t)), 1n), 1n+pc(prev(t)), 1n+pc(t), add1(pc(prev(t))), Equal.cong(Nat, Nat, z => 1n+z, pc(prev(t)), pc(t), pc_rev(t))))
+    case SI{} <> +t:
+      Equal.trans(Nat, pc(List.append(&2, Step, prev(t), [SI{}])), Nat.add(pc(prev(t)), 1n), 1n+pc(t), pc_app(prev(t), [SI{}]),
+        Equal.trans(Nat, Nat.add(pc(prev(t)), 1n), 1n+pc(prev(t)), 1n+pc(t), add1(pc(prev(t))), Equal.cong(Nat, Nat, z => 1n+z, pc(prev(t)), pc(t), pc_rev(t))))
+    case SM{} <> +t:
+      Equal.trans(Nat, pc(List.append(&2, Step, prev(t), [SM{}])), Nat.add(pc(prev(t)), 0n), pc(t), pc_app(prev(t), [SM{}]),
+        Equal.trans(Nat, Nat.add(pc(prev(t)), 0n), pc(prev(t)), pc(t), add_zero(pc(prev(t))), pc_rev(t)))
+
+def pv_rr(+q: List<&2, Step>, +A: List<&2, Nat>, +B: List<&2, Nat>, +v: {pv(q, List.reverse(&2, Nat, A), List.reverse(&2, Nat, B)) == True{} : Bool}) -> {pv(prev(q), A, B) == True{} : Bool}:
+  %rev_rev(A) : {pv(prev(q), _, B) == True{} : Bool}
+  %rev_rev(B) : {pv(prev(q), List.reverse(&2, Nat, List.reverse(&2, Nat, A)), _) == True{} : Bool}
+  pv_rev(q, List.reverse(&2, Nat, A), List.reverse(&2, Nat, B), v)
+
+def lb_rev_go(+c: Nat, +A: List<&2, Nat>, +B: List<&2, Nat>, +q: List<&2, Step>, lb: PLB(c, A, B), +v: {pv(q, List.reverse(&2, Nat, A), List.reverse(&2, Nat, B)) == True{} : Bool}) -> {Nat.is_le(c, pc(q)) == True{} : Bool}:
+  %pc_rev(q) : {Nat.is_le(c, _) == True{} : Bool}
+  lb(prev(q), pv_rr(q, A, B, v))
+
+def lb_rev(+c: Nat, +A: List<&2, Nat>, +B: List<&2, Nat>, lb: PLB(c, A, B)) -> PLB(c, List.reverse(&2, Nat, A), List.reverse(&2, Nat, B)):
+  +q => +v => lb_rev_go(c, A, B, q, lb, v)
+
+def rev_mir(+a: List<&2, Nat>, +Q: List<&2, Nat>) -> {List.reverse(&2, Nat, List.append(&2, Nat, List.reverse(&2, Nat, Q), List.reverse(&2, Nat, a))) == List.append(&2, Nat, a, Q) : List<&2, Nat>}:
+  Equal.trans(List<&2, Nat>, List.reverse(&2, Nat, List.append(&2, Nat, List.reverse(&2, Nat, Q), List.reverse(&2, Nat, a))), List.append(&2, Nat, List.reverse(&2, Nat, List.reverse(&2, Nat, a)), List.reverse(&2, Nat, List.reverse(&2, Nat, Q))), List.append(&2, Nat, a, Q),
+    rev_app(List.reverse(&2, Nat, Q), List.reverse(&2, Nat, a)),
+    app_cong2(List.reverse(&2, Nat, List.reverse(&2, Nat, a)), a, List.reverse(&2, Nat, List.reverse(&2, Nat, Q)), Q, rev_rev(a), rev_rev(Q)))
+
+def lb_post(+Q: List<&2, Nat>, +c: Nat, +a: List<&2, Nat>, +b: List<&2, Nat>, lb: PLB(c, a, b)) -> PLB(c, List.append(&2, Nat, a, Q), List.append(&2, Nat, b, Q)):
+  %rev_mir(a, Q) : PLB(c, _, List.append(&2, Nat, b, Q))
+  %rev_mir(b, Q) : PLB(c, List.reverse(&2, Nat, List.append(&2, Nat, List.reverse(&2, Nat, Q), List.reverse(&2, Nat, a))), _)
+  lb_rev(c, List.append(&2, Nat, List.reverse(&2, Nat, Q), List.reverse(&2, Nat, a)), List.append(&2, Nat, List.reverse(&2, Nat, Q), List.reverse(&2, Nat, b)), lb_pre(List.reverse(&2, Nat, Q), c, List.reverse(&2, Nat, a), List.reverse(&2, Nat, b), lb_rev(c, a, b, lb)))
+
+# a shared prefix P and a shared suffix Q keep the bound of the box
+def lb_wrap(+P: List<&2, Nat>, +Q: List<&2, Nat>, +c: Nat, +m1: List<&2, Nat>, +m2: List<&2, Nat>, lb: PLB(c, m1, m2)) -> PLB(c, List.append(&2, Nat, P, List.append(&2, Nat, m1, Q)), List.append(&2, Nat, P, List.append(&2, Nat, m2, Q))):
+  lb_pre(P, c, List.append(&2, Nat, m1, Q), List.append(&2, Nat, m2, Q), lb_post(Q, c, m1, m2, lb))
+
+def ins_cost(+q: List<&2, Step>, +b: List<&2, Nat>, +e: {pv(q, Nil{}, b) == True{} : Bool}) -> {Nat.is_le(List.length(&2, Nat, b), pc(q)) == True{} : Bool}:
+  match q b:
+    case Nil{} Nil{}:
+      {==}
+    case Nil{} _ <> _:
+      ex_ft({Nat.is_le(List.length(&2, Nat, b), pc(Nil{})) == True{} : Bool}, e)
+    case SD{} <> _ _:
+      ex_ft({Nat.is_le(List.length(&2, Nat, b), pc(q)) == True{} : Bool}, e)
+    case SI{} <> _ Nil{}:
+      ex_ft({Nat.is_le(List.length(&2, Nat, Nil{}), pc(q)) == True{} : Bool}, e)
+    case SI{} <> +t _ <> +r:
+      ins_cost(t, r, e)
+    case SM{} <> _ _:
+      ex_ft({Nat.is_le(List.length(&2, Nat, b), pc(q)) == True{} : Bool}, e)
+
+def del_cost(+q: List<&2, Step>, +a: List<&2, Nat>, +e: {pv(q, a, Nil{}) == True{} : Bool}) -> {Nat.is_le(List.length(&2, Nat, a), pc(q)) == True{} : Bool}:
+  match q a:
+    case Nil{} Nil{}:
+      {==}
+    case Nil{} _ <> _:
+      ex_ft({Nat.is_le(List.length(&2, Nat, a), pc(Nil{})) == True{} : Bool}, e)
+    case SD{} <> _ Nil{}:
+      ex_ft({Nat.is_le(List.length(&2, Nat, Nil{}), pc(q)) == True{} : Bool}, e)
+    case SD{} <> +t _ <> +r:
+      del_cost(t, r, e)
+    case SI{} <> _ _:
+      ex_ft({Nat.is_le(List.length(&2, Nat, a), pc(q)) == True{} : Bool}, e)
+    case SM{} <> _ Nil{}:
+      ex_ft({Nat.is_le(List.length(&2, Nat, Nil{}), pc(q)) == True{} : Bool}, e)
+    case SM{} <> _ _ <> _:
+      ex_ft({Nat.is_le(List.length(&2, Nat, a), pc(q)) == True{} : Bool}, e)
+
+def lb_nil_l(+b: List<&2, Nat>) -> PLB(List.length(&2, Nat, b), Nil{}, b):
+  +q => +v => ins_cost(q, b, v)
+
+def lb_nil_r(+a: List<&2, Nat>) -> PLB(List.length(&2, Nat, a), a, Nil{}):
+  +q => +v => del_cost(q, a, v)
+
+# A cut at a point on a shortest path keeps the sum of the two boxes.
+# Stages 3 and 4 must supply pf, pg and lbt from the overlap.
+def lb_split(+c1: Nat, +c2: Nat, +a1: List<&2, Nat>, +b1: List<&2, Nat>, +a2: List<&2, Nat>, +b2: List<&2, Nat>, +A: List<&2, Nat>, +B: List<&2, Nat>, +pf: List<&2, Step>, +pg: List<&2, Step>, lb1: PLB(c1, a1, b1), lb2: PLB(c2, a2, b2),
+  vf: {pv(pf, a1, b1) == True{} : Bool}, vg: {pv(pg, a2, b2) == True{} : Bool}, lbt: PLB(Nat.add(pc(pf), pc(pg)), A, B)) -> PLB(Nat.add(c1, c2), A, B):
+  +q => +v => le_trans(Nat.add(c1, c2), Nat.add(pc(pf), pc(pg)), pc(q), le_mono(c1, pc(pf), c2, pc(pg), lb1(pf, vf), lb2(pg, vg)), lbt(q, v))
+
+# joining two paths joins their costs
+def path_join(+p1: List<&2, Step>, +p2: List<&2, Step>, +a1: List<&2, Nat>, +a2: List<&2, Nat>, +b1: List<&2, Nat>, +b2: List<&2, Nat>, +e1: {pv(p1, a1, b1) == True{} : Bool}, +e2: {pv(p2, a2, b2) == True{} : Bool}) ->
+  {pv(List.append(&2, Step, p1, p2), List.append(&2, Nat, a1, a2), List.append(&2, Nat, b1, b2)) == True{} : Bool} & {pc(List.append(&2, Step, p1, p2)) == Nat.add(pc(p1), pc(p2)) : Nat}:
+  (pv_app(p1, p2, a1, a2, b1, b2, e1, e2), pc_app(p1, p2))

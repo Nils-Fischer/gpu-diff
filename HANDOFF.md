@@ -205,8 +205,14 @@ The corpus directory holds files named `c.<seed>.<profile>.txt` from
 
 ## Next steps, in order
 
-1. Prove `minimal` in `PROOF.bend`. It needs Myers' middle-snake correctness
-   over the biased K lists. Report it as open if it does not close.
+1. Prove `minimal` in `PROOF.bend`. Stages 1 and 2 are done: edit paths (`pv`,
+   `pc`), `PLB` lower bounds, `min_lb`, `lb_wrap`, `lb_split`, `lb_nil_l`,
+   `lb_nil_r`. `min_lb` reduces the law to one obligation:
+   `PLB(ch(Xd.compare(True{}, a, b)), Spec.ids(a), Spec.ids(b))`.
+   Left: the furthest-reaching K invariant (forward and backward), overlap
+   gives a point on a shortest path (`lb_split` needs `pf`, `pg`, and `lbt`),
+   the split loop ends within its fuel and never returns a corner, and the
+   assembly through `go`. Report it as open if it does not close.
 2. Optional: close the `dedent 23` gap and run the larger fuzz.
 3. `mediaserver` has no NVIDIA GPU or CUDA. GPU work needs another machine.
 4. Performance: emit C, count `term_keep`, `ctr_take`, and `rfc_seal` in our
