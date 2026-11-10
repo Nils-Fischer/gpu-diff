@@ -1,2 +1,3 @@
 date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-log/def	git-log/min	fuzz	note
 2026-11-10 17:15:30	aa9795c	keep	3.9618	24.368	26.832	362.41	486.849	219.391	233.842	2472.534	baseline: one block of 256 threads per box, level by level; host compaction
+2026-11-10 17:22:36	7886a69+	keep	2.6830	14.352	14.649	345.317	473.976	127.431	130.207	1137.763	host works on cached copies of ids and chg (host buffers are uncached for CPU reads)

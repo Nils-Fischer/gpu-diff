@@ -614,7 +614,8 @@ def main() raises:
 
     var ctx = DeviceContext()
     var hids = ctx.enqueue_create_host_buffer[DType.int32](max(nlines, 1))
-    var hchg = ctx.enqueue_create_host_buffer[DType.uint8](nchg)
+    var nchg64 = (nchg + 63) // 64 * 64
+    var hchg = ctx.enqueue_create_host_buffer[DType.uint8](nchg64)
     ctx.synchronize()
     var hip = hids.unsafe_ptr()
     for i in range(nlines):
@@ -625,12 +626,17 @@ def main() raises:
     var inp = alloc[Int32](max(nlines, 1))
     for i in range(nlines):
         inp[i] = ind[i]
+    # Host buffers are uncached for CPU reads: the host works on copies.
+    var idp = alloc[Int32](max(nlines, 1))
+    for i in range(nlines):
+        idp[i] = ids[i]
+    var chp = alloc[UInt8](nchg64)
     var kern = ctx.compile_function[split_kernel]()
 
     # ---- Timed region ----
     var t0 = perf_counter_ns()
     var dids = ctx.enqueue_create_buffer[DType.int32](max(nlines, 1))
-    var dchg = ctx.enqueue_create_buffer[DType.uint8](nchg)
+    var dchg = ctx.enqueue_create_buffer[DType.uint8](nchg64)
     ctx.enqueue_copy(dst_buf=dids, src_buf=hids)
     ctx.enqueue_copy(dst_buf=dchg, src_buf=hchg)
 
@@ -720,6 +726,16 @@ def main() raises:
     var t1 = perf_counter_ns()
     ctx.enqueue_copy(dst_buf=hchg, src_buf=dchg)
     ctx.synchronize()
+    var hcq = hchg.unsafe_ptr()
+    var nblk = nchg64 // 64
+
+    def cpy(i: Int) {imm hcq, imm chp, imm nblk}:
+        var lo = i * nblk // 8
+        var hi = (i + 1) * nblk // 8
+        for b in range(lo, hi):
+            (chp + b * 64).store((hcq + b * 64).load[width=64]())
+
+    parallelize(cpy, 8)
     var t2 = perf_counter_ns()
 
     # Compaction and script, one case per task.
@@ -727,8 +743,6 @@ def main() raises:
     for _ in range(ncase):
         scripts.append(List[Int32]())
     var sp = scripts.unsafe_ptr()
-    var chp = hchg.unsafe_ptr()
-    var idp = hids.unsafe_ptr()
     var nap = na.unsafe_ptr()
     var nbp = nb.unsafe_ptr()
     var bap = ba.unsafe_ptr()
