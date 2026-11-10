@@ -877,7 +877,7 @@ def cpu_thread(arg: UnsafePointer[Job, MutAnyOrigin]) abi("C") -> UnsafePointer[
 
 
 def gpu_pick(n1: Int, n2: Int, need_min: Int) -> Bool:
-    return False
+    return True
 
 
 def main() raises:
@@ -1146,6 +1146,7 @@ def main() raises:
     var ms = Float64(t3 - t0) / 1e6
     var err = open("/dev/stderr", "w")
     err.write("ms ", ms, " threads ", num_physical_cores(), "\n")
+    err.write("gpu_cases ", ngpu, " of ", ncase, "\n")
     err.write(
         "stats levels ", levels, " boxes ", nbox_total, " gpu_ms ", Float64(t1 - t0) / 1e6,
         " copy_ms ", Float64(t2 - t1) / 1e6, " host_ms ", Float64(t3 - t2) / 1e6, "\n",

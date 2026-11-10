@@ -1,0 +1,2 @@
+date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-log/def	git-log/min	fuzz	note
+2026-11-10 17:49:05	3795009+	keep	6.0992	11.963	12.99	267.345	386.593	98.79	101.881	755.981	GPU baseline: every case on the old level-by-level GPU path
