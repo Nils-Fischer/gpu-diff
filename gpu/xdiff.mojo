@@ -891,8 +891,6 @@ def main() raises:
 
     # ---- Timed region ----
     var t0 = perf_counter_ns()
-    for i in range(0, nchg64, 64):
-        (chp + i).store(SIMD[DType.uint8, 64](0))
     # Box lists live in cached host memory; the host buffers only take
     # wide writes (boxes) and wide reads (results).
     var ccap = max(ncase, 1)
@@ -921,104 +919,103 @@ def main() raises:
         for k in range(10, BW):
             p[k] = 0
     var ngpu = nbox
-    var dids = ctx.enqueue_create_buffer[DType.int32](max(nlines, 1) if ngpu > 0 else 1)
-    var dchg = ctx.enqueue_create_buffer[DType.uint8](nchg64 if ngpu > 0 else 1)
-    if ngpu > 0:
-        ctx.enqueue_copy(dst_buf=dids, src_buf=hids)
-        ctx.enqueue_copy(dst_buf=dchg, src_buf=hchg)
-    var cap = 0
-    var kvcap = 0
-    var hbox = ctx.enqueue_create_host_buffer[DType.int32](1)
-    var hres = ctx.enqueue_create_host_buffer[DType.int32](1)
-    var dbox = ctx.enqueue_create_buffer[DType.int32](1)
-    var dres = ctx.enqueue_create_buffer[DType.int32](1)
-    var dkv = ctx.enqueue_create_buffer[DType.int32](1)
     var levels = 0
     var nbox_total = 0
-    while nbox > 0:
-        levels += 1
-        nbox_total += nbox
-        if nbox > cap:
-            cap = max(nbox, 2 * cap)
-            hbox = ctx.enqueue_create_host_buffer[DType.int32](cap * BW)
-            hres = ctx.enqueue_create_host_buffer[DType.int32](cap * RW)
-            dbox = ctx.enqueue_create_buffer[DType.int32](cap * BW)
-            dres = ctx.enqueue_create_buffer[DType.int32](cap * RW)
-            ctx.synchronize()
-        var hbp = hbox.unsafe_ptr()
-        var kvn = 0
-        for b in range(nbox):
-            var p = cur + b * BW
-            var ln = Int(p[5] - p[4]) + Int(p[7] - p[6]) + 3
-            p[10] = Int32(kvn)
-            p[11] = Int32(ln)
-            kvn += 2 * ln
-            (hbp + b * BW).store(p.load[width=BW]())
-        if kvn > kvcap:
-            kvcap = max(kvn, 2 * kvcap)
-            dkv = ctx.enqueue_create_buffer[DType.int32](kvcap)
-        ctx.enqueue_copy(dst_buf=dbox, src_buf=hbox)
-        ctx.enqueue_function(kern, dids, dchg, dbox, dres, dkv, grid_dim=nbox, block_dim=T)
-        ctx.enqueue_copy(dst_buf=hres, src_buf=dres)
-        ctx.synchronize()
-        if 2 * nbox > ncap:
-            nxt.free()
-            ncap = max(2 * nbox, 2 * ncap)
-            nxt = alloc[Int32](ncap * BW)
-        var hrp = hres.unsafe_ptr()
-        var m = 0
-        for b in range(nbox):
-            var r = (hrp + b * RW).load[width=RW]()
-            if r[4] == 0:
-                continue
-            var p = cur + b * BW
-            var fl = r[7]
-            # Child 1: (off1, i1) x (off2, i2), need_min = min_lo.
-            var q = nxt + m * BW
-            q[0] = p[0]
-            q[1] = p[1]
-            q[2] = p[2]
-            q[3] = p[3]
-            q[4] = r[0]
-            q[5] = r[5]
-            q[6] = r[2]
-            q[7] = r[6]
-            q[8] = fl & 1
-            q[9] = p[9]
-            # Child 2: (i1, lim1) x (i2, lim2), need_min = min_hi.
-            q += BW
-            q[0] = p[0]
-            q[1] = p[1]
-            q[2] = p[2]
-            q[3] = p[3]
-            q[4] = r[5]
-            q[5] = r[1]
-            q[6] = r[6]
-            q[7] = r[3]
-            q[8] = (fl >> 1) & 1
-            q[9] = p[9]
-            m += 2
-        var tmp = cur
-        cur = nxt
-        nxt = tmp
-        var tc = ccap
-        ccap = ncap
-        ncap = tc
-        nbox = m
     var t1 = perf_counter_ns()
     if ngpu > 0:
+        var dids = ctx.enqueue_create_buffer[DType.int32](max(nlines, 1))
+        var dchg = ctx.enqueue_create_buffer[DType.uint8](nchg64)
+        ctx.enqueue_copy(dst_buf=dids, src_buf=hids)
+        ctx.enqueue_copy(dst_buf=dchg, src_buf=hchg)
+        var cap = 0
+        var kvcap = 0
+        var hbox = ctx.enqueue_create_host_buffer[DType.int32](1)
+        var hres = ctx.enqueue_create_host_buffer[DType.int32](1)
+        var dbox = ctx.enqueue_create_buffer[DType.int32](1)
+        var dres = ctx.enqueue_create_buffer[DType.int32](1)
+        var dkv = ctx.enqueue_create_buffer[DType.int32](1)
+        while nbox > 0:
+            levels += 1
+            nbox_total += nbox
+            if nbox > cap:
+                cap = max(nbox, 2 * cap)
+                hbox = ctx.enqueue_create_host_buffer[DType.int32](cap * BW)
+                hres = ctx.enqueue_create_host_buffer[DType.int32](cap * RW)
+                dbox = ctx.enqueue_create_buffer[DType.int32](cap * BW)
+                dres = ctx.enqueue_create_buffer[DType.int32](cap * RW)
+                ctx.synchronize()
+            var hbp = hbox.unsafe_ptr()
+            var kvn = 0
+            for b in range(nbox):
+                var p = cur + b * BW
+                var ln = Int(p[5] - p[4]) + Int(p[7] - p[6]) + 3
+                p[10] = Int32(kvn)
+                p[11] = Int32(ln)
+                kvn += 2 * ln
+                (hbp + b * BW).store(p.load[width=BW]())
+            if kvn > kvcap:
+                kvcap = max(kvn, 2 * kvcap)
+                dkv = ctx.enqueue_create_buffer[DType.int32](kvcap)
+            ctx.enqueue_copy(dst_buf=dbox, src_buf=hbox)
+            ctx.enqueue_function(kern, dids, dchg, dbox, dres, dkv, grid_dim=nbox, block_dim=T)
+            ctx.enqueue_copy(dst_buf=hres, src_buf=dres)
+            ctx.synchronize()
+            if 2 * nbox > ncap:
+                nxt.free()
+                ncap = max(2 * nbox, 2 * ncap)
+                nxt = alloc[Int32](ncap * BW)
+            var hrp = hres.unsafe_ptr()
+            var m = 0
+            for b in range(nbox):
+                var r = (hrp + b * RW).load[width=RW]()
+                if r[4] == 0:
+                    continue
+                var p = cur + b * BW
+                var fl = r[7]
+                # Child 1: (off1, i1) x (off2, i2), need_min = min_lo.
+                var q = nxt + m * BW
+                q[0] = p[0]
+                q[1] = p[1]
+                q[2] = p[2]
+                q[3] = p[3]
+                q[4] = r[0]
+                q[5] = r[5]
+                q[6] = r[2]
+                q[7] = r[6]
+                q[8] = fl & 1
+                q[9] = p[9]
+                # Child 2: (i1, lim1) x (i2, lim2), need_min = min_hi.
+                q += BW
+                q[0] = p[0]
+                q[1] = p[1]
+                q[2] = p[2]
+                q[3] = p[3]
+                q[4] = r[5]
+                q[5] = r[1]
+                q[6] = r[6]
+                q[7] = r[3]
+                q[8] = (fl >> 1) & 1
+                q[9] = p[9]
+                m += 2
+            var tmp = cur
+            cur = nxt
+            nxt = tmp
+            var tc = ccap
+            ccap = ncap
+            ncap = tc
+            nbox = m
         ctx.enqueue_copy(dst_buf=hchg, src_buf=dchg)
         ctx.synchronize()
-    var hcq = hchg.unsafe_ptr()
-    var nblk = nchg64 // 64
+        t1 = perf_counter_ns()
+        var hcq = hchg.unsafe_ptr()
+        var nblk = nchg64 // 64
 
-    def cpy(i: Int) {imm hcq, imm chp, imm nblk}:
-        var lo = i * nblk // 8
-        var hi = (i + 1) * nblk // 8
-        for b in range(lo, hi):
-            (chp + b * 64).store((hcq + b * 64).load[width=64]() | (chp + b * 64).load[width=64]())
+        def cpy(i: Int) {imm hcq, imm chp, imm nblk}:
+            var lo = i * nblk // 8
+            var hi = (i + 1) * nblk // 8
+            for b in range(lo, hi):
+                (chp + b * 64).store((hcq + b * 64).load[width=64]())
 
-    if ngpu > 0:
         parallelize(cpy, 8)
     var t2 = perf_counter_ns()
 
@@ -1041,6 +1038,10 @@ def main() raises:
         var x1 = chp + cap_[c]
         var x2 = chp + cbp[c]
         if ongpu[c] == 0:
+            for i in range(-1, nap[c] + 1):
+                x1[i] = 0
+            for i in range(-1, nbp[c] + 1):
+                x2[i] = 0
             diff_cpu(idp + bap[c], nap[c], idp + bbp[c], nbp[c], cmp_[c] != 0, x1, x2)
         var heur = cip[c] != 0
         compact(x1, idp + bap[c], inp + bap[c], nap[c], x2, nbp[c], heur)
