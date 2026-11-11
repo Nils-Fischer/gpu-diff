@@ -433,6 +433,49 @@ threadgroup memory when they fit. Compaction runs on 8 CPU threads.
   fixed in 5e5ab14.
 - Run-to-run noise is about ±10%.
 
+TITAN RTX round (cds2 node a06, 2026-11-11; `gpu/climb-cds2.sh`,
+`gpu/log-cds2.tsv`, baseline `gpu/core-a06.tsv`: C at its best thread
+count). One scored attempt, then the owner stopped the round: score 6.32
+(M3-tuned 3c15692) to 1.354 (1fa070d). The id upload is inside the timer.
+
+| Corpus | GPU ms | C ms (threads) | GPU / C |
+|---|---|---|---|
+| bun-edit def / min | 5.54 / 5.57 | 2.70 / 2.64 (8) | 2.05 / 2.11 |
+| bun-port def / min | 111.4 / 275.8 | 65.7 / 641.8 (32) | 1.70 / 0.43 |
+| git-log def / min | 26.8 / 32.2 | 15.3 / 29.0 (32) | 1.75 / 1.11 |
+
+- Cause of the slow start: the queue. 3c15692 took about 5 µs per box on
+  every corpus, with 9 workers or 2,300. On the TITAN an atomic
+  (`fetch_add`, `Atomic.store`) has 1.4 to 2.6 µs latency, but many run at
+  once. A compare-exchange loop on one word gives one success per 2.5 to
+  4.6 µs for the whole device. The old queue did one such loop per box.
+- A volatile plain load (`p.load[volatile=True]()`) takes about 50 ns and
+  sees the writes of other SMs. One word polled by all warps gives 1.3 G
+  loads/s in total.
+- Now: a warp takes cases with `fetch_add` and keeps the recursion on its
+  own stack (the larger child waits, so 48 entries are enough). An idle
+  worker takes a ticket (`fetch_add` on the ring head) and polls its own
+  slot. A warp gives a child to the ring only while tickets wait. Group
+  workers keep wide children and give narrow ones to the ring. No
+  compare-exchange is left.
+- Other measured costs: one `run_step` (128 ids) 1.5 µs on cold memory; one
+  pass over the diagonals 0.25 µs on a warp and 0.55 µs on a group of 256
+  threads; one dependent ALU step 2.5 ns; an SM is full at about 16 to 24
+  warps of ALU work. Launch, sync and download: 0.05 ms. Starting 32 host
+  threads cost 1.8 ms after the kernel; they now start while the GPU works.
+- Not tried (next steps): `NTG`/`NBIG` tuning (144/48 is a first guess; 32 KB
+  of threadgroup memory limits an SM to 2 threadgroups), the escalation
+  limits (`ESC`, `EWIN`, `ESCD`, `EWIND`, `BLMAX`), a wider `run_step`,
+  groups of 1,024 threads for the widest boxes, fewer host threads for small
+  inputs, the three atomics of `push1` in parallel lanes.
+- Verdict so far: the GPU beats C on bun-port min (0.43x), where wide boxes
+  keep many threads busy, and is near C on git-log min. On narrow boxes one
+  round costs a warp about 0.5 to 1 µs, against tens of ns on a Xeon core,
+  so default mode needs more than 1,000 busy warps to equal 32 cores. The
+  round stopped before this limit was measured.
+- Never run the GPU binary on the Mac (it crashed the Mac three times).
+  Diagnosis jobs: `. gpu/cds2-lib.sh; job <name> <minutes> "<command>"`.
+
 ## Fuzz
 
 ```sh
