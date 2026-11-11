@@ -39,14 +39,11 @@ comptime HEUR_MIN = 256
 comptime K_HEUR = 4
 comptime RU = 4  # W-id blocks one run step compares
 comptime SNP = 4  # snake ids a lane compares alone before the warp takes over
+comptime STK = 48  # boxes of a worker's stack
+comptime SW = 8  # ints of a stack entry: - off1 lim1 off2 lim2 need_min
 
 comptime DP = UnsafePointer[Int32, MutAnyOrigin]
 comptime SP = UnsafePointer[Int32, MutAnyOrigin, address_space=AddressSpace.SHARED]
-
-
-@always_inline
-def aload(p: DP) -> Int32:
-    return Atomic.fetch_add(p, Int32(0))
 
 
 # Max over a group of G threads: a warp, or the whole threadgroup. A group
@@ -250,7 +247,7 @@ def split[G: Int, sp: AddressSpace](
                 # Hand the box on only while the group workers keep up.
                 var bl: Int32 = 0
                 if gl == 0:
-                    bl = aload(ctrl + 5) - aload(ctrl + 4)
+                    bl = vload(ctrl + 5) - vload(ctrl + 4)
                 bl = warp.shuffle_idx(bl, 0)
                 if bl < blmax:
                     fl = -1
@@ -508,64 +505,16 @@ def field(f: Int32, c: Int32, o1: Int32, l1: Int32, o2: Int32, l2: Int32, nm: In
     return c
 
 
-# Writes field f of a box into ring slot p (stored + 1; 0 means empty).
+# A plain load that the compiler may not hoist: for polls of words that
+# other workers write. On the TITAN RTX it takes about 50 ns; an atomic
+# takes 1.5 to 3 µs, and a compare-exchange loop on one word runs at one
+# success per 3 µs for the whole device.
 @always_inline
-def put(p: DP, f: Int32, v: Int32):
-    var q = p + Int(f)
-    while aload(q) != 0:
-        pass
-    _ = Atomic.store(q, v + 1)
+def vload(p: DP) -> Int32:
+    return p.load[volatile=True]()
 
 
-# Reads field f of ring slot p, waiting for the writer, and frees it.
-@always_inline
-def take(p: DP, f: Int32) -> Int32:
-    var q = p + Int(f)
-    var v: Int32 = 0
-    while True:
-        v = aload(q)
-        if v != 0:
-            break
-    _ = Atomic.store(q, Int32(0))
-    return v - 1
-
-
-# One try at the main queue: >= 0 a slot (below ncase a case, else a ring
-# slot), -1 no work is left, -2 nothing now, -3 lost a race. Queued boxes
-# go before new cases: so the ring holds few boxes at a time and never
-# fills while every worker waits to push.
-@always_inline
-def try_main(ctrl: DP, ncase: Int32) -> Int32:
-    var rh = aload(ctrl + 3)
-    if rh < aload(ctrl + 1):
-        var e = rh
-        if Atomic.compare_exchange[DType.int32, weak=True](ctrl + 3, e, rh + 1):
-            return rh
-        return -3
-    var h = aload(ctrl)
-    if h < ncase:
-        var e = h
-        if Atomic.compare_exchange[DType.int32, weak=True](ctrl, e, h + 1):
-            return h
-        return -3
-    if aload(ctrl + 2) == 0:
-        return -1
-    return -2
-
-
-# Takes a queue slot: >= 0 a slot, -1 no work is left. Spins until one is free.
-@always_inline
-def pop(ctrl: DP, ncase: Int32, spin: Int32) -> Int32:
-    while True:
-        var r = try_main(ctrl, ncase)
-        if r >= -1:
-            return r
-        if r == -2:
-            backoff(ctrl, r, spin)
-
-
-# Waits about spin steps without touching memory, so idle workers do not
-# slow the atomics of busy ones.
+# Waits about spin steps without touching memory.
 @always_inline
 def backoff(ctrl: DP, seed: Int32, spin: Int32):
     var x = seed
@@ -575,14 +524,69 @@ def backoff(ctrl: DP, seed: Int32, spin: Int32):
         ctrl[7] = x
 
 
+# One thread puts a box in a ring: it counts the box in ctrl[2], takes the
+# next slot of the tail counter, waits until the slot's last box is taken,
+# and writes the case field (+ 1; 0 = empty) last.
+@always_inline
+def push1(
+    ring: DP, tailp: DP, mask: Int32, ctrl: DP,
+    c: Int32, o1: Int32, l1: Int32, o2: Int32, l2: Int32, nm: Int32,
+):
+    _ = Atomic.fetch_add(ctrl + 2, Int32(1))
+    var s = Atomic.fetch_add(tailp, Int32(1))
+    var q = ring + Int(s & mask) * QW
+    while vload(q) != 0:
+        pass
+    q[1] = o1
+    q[2] = l1
+    q[3] = o2
+    q[4] = l2
+    q[5] = nm
+    _ = Atomic.store(q, c + 1)
+
+
+# One thread takes a ticket (the next slot of the head counter) and waits
+# for a box in that slot. Returns the slot, or -1 when no box is left
+# anywhere (ctrl[2] == 0). No compare-exchange: an idle worker owns its slot.
+@always_inline
+def wait_box(ring: DP, headp: DP, mask: Int32, ctrl: DP, spin: Int32) -> Int32:
+    if vload(ctrl + 2) == 0:
+        return -1
+    var h = Atomic.fetch_add(headp, Int32(1)) & mask
+    var q = ring + Int(h) * QW
+    var n: Int32 = 0
+    while True:
+        if vload(q) != 0:
+            return h
+        n += 1
+        if (n & 15) == 0 and vload(ctrl + 2) == 0:
+            return -1
+        backoff(ctrl, n, spin)
+
+
+# True if a group worker should split this box (its K window is wide).
+@always_inline
+def is_big(
+    o1: Int32, l1: Int32, o2: Int32, l2: Int32, nm: Int32, mxcost: Int32, ewin: Int32, ewind: Int32,
+) -> Bool:
+    var flo: Int32 = 0
+    var blo: Int32 = 0
+    var wd: Int32 = 0
+    kwindow(o1, l1, o2, l2, nm != 0, mxcost, flo, blo, wd)
+    return wd > (ewin if nm != 0 else ewind)
+
+
 # xdl_recs_cmp for all cases: a persistent grid. Threadgroups below nbig are
 # group workers: all their threads split one box. The rest are warp workers:
-# each warp splits its own boxes. A worker trims a box, marks it or splits
-# it, pushes the second child to the queue and goes on with the first. A warp
-# that needs more than escr rounds on a box wider than ewin diagonals gives
-# the box to the group workers through the big ring. Queue slots
-# 0..ncase-1 are the cases (largest first); later slots live in the ring.
-# ctrl: head, tail, pending boxes, -, big head, big tail.
+# each warp takes cases from a counter and runs the recursion on its own
+# stack (the larger child waits there, so the stack stays shallow). Shared
+# state costs atomics, and they are slow, so a worker shares a box only
+# when it helps: a warp gives the larger child to the ring while idle warps
+# wait there, and gives a box wider than ewin diagonals that needs more than
+# escr rounds to the group workers through the big ring. A group worker
+# keeps wide children and gives narrow ones to the ring.
+# ctrl: case head, ring tail, open units (cases and ring boxes), ring head,
+# big head, big tail.
 def search_kernel(
     ids: DP,
     chg: UnsafePointer[UInt8, MutAnyOrigin],
@@ -592,6 +596,7 @@ def search_kernel(
     ctrl: DP,
     kv: DP,
     bring: DP,
+    stk: DP,
     ncase: Int32,
     qmask: Int32,
     bmask: Int32,
@@ -616,6 +621,9 @@ def search_kernel(
     var bx = red + 2 * WPB
     var group = Int32(block_idx.x) < nbig
     var have = False
+    var unit = False
+    var sp: Int32 = 0
+    var wst = stk + wid * STK * SW
     var c: Int32 = 0
     var off1: Int32 = 0
     var lim1: Int32 = 0
@@ -623,58 +631,35 @@ def search_kernel(
     var lim2: Int32 = 0
     var nm: Int32 = 0
     if group:
-        # Group worker. Thread 0 picks the next box: a box from the big ring
-        # first, else the current box's first child, else the queue.
+        # Group worker. Thread 0 picks the next box: the current child, else
+        # its stack, else a box from the big ring.
         var gk = kv + Int(block_idx.x) * 2 * Int(kwin)
         var gsh = shk.unsafe_origin_cast[MutAnyOrigin]()
         while True:
             if tid == 0:
                 var cmd: Int32 = 0  # 0 go on, 1 box in bx, 2 exit
-                var p = ring
-                var usep = False
-                while True:
-                    var bh = aload(ctrl + 4)
-                    if bh < aload(ctrl + 5):
-                        var e = bh
-                        if Atomic.compare_exchange[DType.int32, weak=True](ctrl + 4, e, bh + 1):
-                            p = bring + Int(bh & bmask) * QW
-                            usep = True
-                            cmd = 1
-                            break
-                        continue
-                    if have:
-                        break
-                    var h = try_main(ctrl, ncase)
-                    if h >= 0:
-                        if True:
-                            if h < ncase:
-                                var cc = ordv[Int(h)]
-                                var m = meta + Int(cc) * MW
-                                bx[0] = cc
-                                bx[1] = 0
-                                bx[2] = m[4]
-                                bx[3] = 0
-                                bx[4] = m[5]
-                                bx[5] = m[7]
-                            else:
-                                p = ring + Int((h - ncase) & qmask) * QW
-                                usep = True
-                            cmd = 1
-                            break
-                    elif h == -1:
-                        cmd = 2
-                        break
-                    elif h == -2:
-                        backoff(ctrl, h, spin)
-                if cmd == 1 and have:
-                    # Queue the current box; the big one goes first.
-                    var s = Atomic.fetch_add(ctrl + 1, Int32(1))
-                    var q = ring + Int((s - ncase) & qmask) * QW
-                    for f in range(6):
-                        put(q, Int32(f), field(Int32(f), c, off1, lim1, off2, lim2, nm))
-                if usep:
-                    for f in range(6):
-                        bx[f] = take(p, Int32(f))
+                if not have:
+                    cmd = 1
+                    if sp > 0:
+                        sp -= 1
+                        var e = wst + Int(sp) * SW
+                        bx[0] = c
+                        for f in range(1, 6):
+                            bx[f] = e[f]
+                    else:
+                        if unit:
+                            _ = Atomic.fetch_add(ctrl + 2, Int32(-1))
+                            unit = False
+                        var h = wait_box(bring, ctrl + 4, bmask, ctrl, spin)
+                        if h < 0:
+                            cmd = 2
+                        else:
+                            var q = bring + Int(h) * QW
+                            bx[0] = vload(q) - 1
+                            for f in range(1, 6):
+                                bx[f] = vload(q + f)
+                            q[0] = 0
+                            unit = True
                 bx[6] = cmd
             barrier()
             var cmd = bx[6]
@@ -722,8 +707,6 @@ def search_kernel(
                 while i < e:
                     x[Int(i)] = 1
                     i += Int32(TPB)
-                if tid == 0:
-                    _ = Atomic.fetch_add(ctrl + 2, Int32(-1))
                 continue
             var need_min = nm != 0
             var mxcost = m[6]
@@ -744,53 +727,108 @@ def search_kernel(
                     a, b, gk - Int(flo), gk + Int(kwin) - Int(blo), tid, red,
                     off1, lim1, off2, lim2, need_min, mxcost, False, escr, ctrl, blmax, si1, si2, fl,
                 )
+            # Children: A = (off1, si1) x (off2, si2), B = (si1, lim1) x (si2, lim2).
+            var anm = fl & 1
+            var bnm = (fl >> 1) & 1
+            var big_a = is_big(off1, si1, off2, si2, anm, mxcost, ewin, ewind)
+            var big_b = is_big(si1, lim1, si2, lim2, bnm, mxcost, ewin, ewind)
+            var keep_a = big_a
+            if big_a and big_b:
+                keep_a = (si1 - off1) + (si2 - off2) <= (lim1 - si1) + (lim2 - si2)
             if tid == 0:
-                var s = Atomic.fetch_add(ctrl + 1, Int32(1))
-                var q = ring + Int((s - ncase) & qmask) * QW
-                for f in range(6):
-                    put(q, Int32(f), field(Int32(f), c, si1, lim1, si2, lim2, (fl >> 1) & 1))
-                _ = Atomic.fetch_add(ctrl + 2, Int32(1))
-            lim1 = si1
-            lim2 = si2
-            nm = fl & 1
-            have = True
+                if big_a and big_b:
+                    # The larger wide child: to an idle group worker, else the stack.
+                    var po1 = si1 if keep_a else off1
+                    var pl1 = lim1 if keep_a else si1
+                    var po2 = si2 if keep_a else off2
+                    var pl2 = lim2 if keep_a else si2
+                    var pn = bnm if keep_a else anm
+                    if vload(ctrl + 4) - vload(ctrl + 5) > 0 or sp >= STK:
+                        push1(bring, ctrl + 5, bmask, ctrl, c, po1, pl1, po2, pl2, pn)
+                    else:
+                        var e = wst + Int(sp) * SW
+                        e[1] = po1
+                        e[2] = pl1
+                        e[3] = po2
+                        e[4] = pl2
+                        e[5] = pn
+                        sp += 1
+                else:
+                    if not big_a:
+                        push1(ring, ctrl + 1, qmask, ctrl, c, off1, si1, off2, si2, anm)
+                    if not big_b:
+                        push1(ring, ctrl + 1, qmask, ctrl, c, si1, lim1, si2, lim2, bnm)
+            if big_a or big_b:
+                if keep_a:
+                    lim1 = si1
+                    lim2 = si2
+                    nm = anm
+                else:
+                    off1 = si1
+                    off2 = si2
+                    nm = bnm
+                have = True
         return
 
     # Warp worker.
     var kbase = kv + Int(nbig) * 2 * Int(kwin) + (wid - Int(nbig) * WPB) * 2 * Int(kwk)
     var sbase = (shk + wl * 2 * SKW).unsafe_origin_cast[MutAnyOrigin]()
+    var nocase = False
     while True:
         if not have:
-            var slot: Int32 = 0
-            if lane == 0:
-                slot = pop(ctrl, ncase, spin)
-            slot = warp.shuffle_idx(slot, 0)
-            if slot < 0:
-                return
-            if slot < ncase:
-                c = ordv[Int(slot)]
-                var m = meta + Int(c) * MW
-                off1 = 0
-                lim1 = m[4]
-                off2 = 0
-                lim2 = m[5]
-                nm = m[7]
-            else:
-                var p = ring + Int((slot - ncase) & qmask) * QW
+            if sp > 0:
+                sp -= 1
+                var e = wst + Int(sp) * SW
                 var v: Int32 = 0
-                if lane < 6:
-                    v = take(p, lane)
-                c = warp.shuffle_idx(v, 0)
+                if lane >= 1 and lane < 6:
+                    v = e[Int(lane)]
                 off1 = warp.shuffle_idx(v, 1)
                 lim1 = warp.shuffle_idx(v, 2)
                 off2 = warp.shuffle_idx(v, 3)
                 lim2 = warp.shuffle_idx(v, 4)
                 nm = warp.shuffle_idx(v, 5)
+            else:
+                # A new unit: the next case, else a box from the ring.
+                var slot: Int32 = -1
+                if lane == 0:
+                    if unit:
+                        _ = Atomic.fetch_add(ctrl + 2, Int32(-1))
+                    if not nocase:
+                        slot = Atomic.fetch_add(ctrl, Int32(1))
+                    if nocase or slot >= ncase:
+                        var h = wait_box(ring, ctrl + 3, qmask, ctrl, spin)
+                        slot = -1 if h < 0 else ncase + h
+                slot = warp.shuffle_idx(slot, 0)
+                if slot < 0:
+                    return
+                unit = True
+                if slot < ncase:
+                    c = ordv[Int(slot)]
+                    var m = meta + Int(c) * MW
+                    off1 = 0
+                    lim1 = m[4]
+                    off2 = 0
+                    lim2 = m[5]
+                    nm = m[7]
+                else:
+                    nocase = True
+                    var p = ring + Int(slot - ncase) * QW
+                    var v: Int32 = 0
+                    if lane < 6:
+                        v = vload(p + Int(lane))
+                    c = warp.shuffle_idx(v, 0) - 1
+                    off1 = warp.shuffle_idx(v, 1)
+                    lim1 = warp.shuffle_idx(v, 2)
+                    off2 = warp.shuffle_idx(v, 3)
+                    lim2 = warp.shuffle_idx(v, 4)
+                    nm = warp.shuffle_idx(v, 5)
+                    if lane == 0:
+                        p[0] = 0
         have = False
         var m = meta + Int(c) * MW
         var a = ids + Int(m[0])
         var b = ids + Int(m[1])
-        # Trim the common head and tail, W lines at a time.
+        # Trim the common head and tail, RU * W lines at a time.
         while True:
             var n = min(lim1 - off1, lim2 - off2)
             if n == 0:
@@ -831,7 +869,7 @@ def search_kernel(
             # Minimal mode: boxes with many rounds; give the group workers
             # only the widest. Else: the widest boxes have at most 2 * mxcost
             # diagonals; give them the wider half.
-            var esc = nbig > 0 and wd > (ewin if need_min else ewind)
+            var esc = wd > (ewin if need_min else ewind)
             var er = escr if need_min else escd
             # Minimal-mode boxes can need very many rounds: always hand them on.
             var blm = LINE_MAX if need_min else blmax
@@ -852,30 +890,38 @@ def search_kernel(
                 )
             if fl < 0:
                 # Too big for a warp: hand the box to the group workers.
-                var s: Int32 = 0
                 if lane == 0:
-                    s = Atomic.fetch_add(ctrl + 5, Int32(1))
-                s = warp.shuffle_idx(s, 0)
-                if lane < 6:
-                    put(bring + Int(s & bmask) * QW, lane, field(lane, c, off1, lim1, off2, lim2, nm))
+                    push1(bring, ctrl + 5, bmask, ctrl, c, off1, lim1, off2, lim2, nm)
                 continue
-            # Push (si1, lim1) x (si2, lim2), need_min = min_hi.
-            var s: Int32 = 0
+            # Go on with the smaller child; the larger goes to an idle warp
+            # if one waits at the ring, else to the stack.
+            var keep_a = (si1 - off1) + (si2 - off2) <= (lim1 - si1) + (lim2 - si2)
+            var po1 = si1 if keep_a else off1
+            var pl1 = lim1 if keep_a else si1
+            var po2 = si2 if keep_a else off2
+            var pl2 = lim2 if keep_a else si2
+            var pn = ((fl >> 1) & 1) if keep_a else (fl & 1)
+            var wt: Int32 = 0
             if lane == 0:
-                s = Atomic.fetch_add(ctrl + 1, Int32(1))
-            s = warp.shuffle_idx(s, 0)
-            if lane < 6:
-                put(ring + Int((s - ncase) & qmask) * QW, lane, field(lane, c, si1, lim1, si2, lim2, (fl >> 1) & 1))
-            if lane == 0:
-                _ = Atomic.fetch_add(ctrl + 2, Int32(1))
-            # Go on with (off1, si1) x (off2, si2), need_min = min_lo.
-            lim1 = si1
-            lim2 = si2
-            nm = fl & 1
+                wt = vload(ctrl + 3) - vload(ctrl + 1)
+            wt = warp.shuffle_idx(wt, 0)
+            if wt > 0 or sp >= STK:
+                if lane == 0:
+                    push1(ring, ctrl + 1, qmask, ctrl, c, po1, pl1, po2, pl2, pn)
+            else:
+                var e = wst + Int(sp) * SW
+                if lane >= 1 and lane < 6:
+                    e[Int(lane)] = field(lane, c, po1, pl1, po2, pl2, pn)
+                sp += 1
+            if keep_a:
+                lim1 = si1
+                lim2 = si2
+                nm = fl & 1
+            else:
+                off1 = si1
+                off2 = si2
+                nm = (fl >> 1) & 1
             have = True
-            continue
-        if lane == 0:
-            _ = Atomic.fetch_add(ctrl + 2, Int32(-1))
 
 
 # Busy work with no input: it brings the GPU clock up before the timer.
@@ -1147,11 +1193,12 @@ struct Job(Movable):
     var meta: KP
     var ordp: KP
     var ncase: Int
+    var mtx: CP
 
     def __init__(
         out self, sp: UnsafePointer[List[Int32], MutUntrackedOrigin],
         nx: UnsafePointer[Atomic[Int64], MutUntrackedOrigin], chp: CP, hcq: CP, idp: IP, inp: IP,
-        meta: KP, ordp: KP, ncase: Int,
+        meta: KP, ordp: KP, ncase: Int, mtx: CP,
     ):
         self.sp = sp
         self.nx = nx
@@ -1162,6 +1209,7 @@ struct Job(Movable):
         self.meta = meta
         self.ordp = ordp
         self.ncase = ncase
+        self.mtx = mtx
 
 
 # Copies bytes lo..hi-1 from the GPU's host buffer, which is uncached for
@@ -1189,6 +1237,8 @@ def copy_range(dst: CP, src: CP, lo: Int, hi: Int):
 # One worker thread: both compactions and the build script, one case at a time.
 def cpu_thread(arg: UnsafePointer[Job, MutAnyOrigin]) abi("C") -> UnsafePointer[Job, MutAnyOrigin]:
     ref j = arg[]
+    _ = external_call["pthread_mutex_lock", Int32](j.mtx)
+    _ = external_call["pthread_mutex_unlock", Int32](j.mtx)
     while True:
         var k = Int(j.nx[].fetch_add(1))
         if k >= j.ncase:
@@ -1299,8 +1349,8 @@ def main() raises:
     for i in range(nlines):
         idp[i] = ids[i]
     var chp = alloc[UInt8](nchg64)
-    var ntg = Int(getenv("NTG", "20"))
-    var nbig = max(1, Int(getenv("NBIG", "10")))
+    var ntg = Int(getenv("NTG", "144"))
+    var nbig = min(ntg - 1, max(1, Int(getenv("NBIG", "48"))))
     var escr = Int(getenv("ESC", "128"))
     var ewin = Int(getenv("EWIN", "1024"))
     var escd = Int(getenv("ESCD", "32"))
@@ -1308,7 +1358,8 @@ def main() raises:
     var ewind = Int(getenv("EWIND", "256"))
     var spinr = Int(getenv("BACKOFF", "0"))
     # Before the timer, as gpu/core.c builds its records and zeroed change
-    # arrays before its timer: buffers, the upload of ids and case fields.
+    # arrays before its timer: the host's records and the zeroed device
+    # buffers. The upload of ids and case fields is inside the timer.
     # Largest cases first: the GPU starts them first, the host compacts them first.
     var order = List[Int](capacity=ncase)
     for c in range(ncase):
@@ -1345,9 +1396,9 @@ def main() raises:
         qcap *= 2
     var hcp = hst.unsafe_ptr()
     hcp[0] = 0
-    hcp[1] = Int32(ncase)
+    hcp[1] = 0
     hcp[2] = Int32(ncase)
-    hcp[3] = Int32(ncase)
+    hcp[3] = 0
     for i in range(4, 16):
         hcp[i] = 0
     var o_bring = qcap * QW
@@ -1355,7 +1406,9 @@ def main() raises:
     var o_st = o_chg + nchg64 // 4
     var o_kv = o_st + s_end
     var nkv = nbig * 2 * kwin + (ntg - nbig) * WPB * 2 * kwk
-    var dall = ctx.enqueue_create_buffer[DType.int32](o_kv + nkv)
+    var o_stk = o_kv + max(nkv, 16)
+    var nstk = ntg * WPB * STK * SW
+    var dall = ctx.enqueue_create_buffer[DType.int32](o_stk + nstk)
     var dzero = dall.create_sub_buffer[DType.int32](0, o_st)
     var dst = dall.create_sub_buffer[DType.int32](o_st, s_end)
     var dback = dall.create_sub_buffer[DType.int32](o_chg, nchg64 // 4 + 16)
@@ -1367,8 +1420,8 @@ def main() raises:
     var dmeta = dall.create_sub_buffer[DType.int32](o_st + s_meta, ncr * MW)
     var dord = dall.create_sub_buffer[DType.int32](o_st + s_ord, ncr)
     var dkv = dall.create_sub_buffer[DType.int32](o_kv, max(nkv, 16))
+    var dstk = dall.create_sub_buffer[DType.int32](o_stk, nstk)
     ctx.enqueue_memset(dzero, Int32(0))
-    ctx.enqueue_copy(dst_buf=dst, src_buf=hst)
     ctx.synchronize()
     var kern = ctx.compile_function[search_kernel]()
     # Warm-up: one launch with no cases (the queue is empty, so every warp
@@ -1378,7 +1431,7 @@ def main() raises:
     var wbuf = ctx.enqueue_create_buffer[DType.int32](16)
     var wchg = ctx.enqueue_create_buffer[DType.uint8](16)
     ctx.enqueue_function(
-        kern, wbuf, wchg, wbuf, wbuf, wbuf, wctrl, wbuf, wbuf,
+        kern, wbuf, wchg, wbuf, wbuf, wbuf, wctrl, wbuf, wbuf, wbuf,
         Int32(0), Int32(0), Int32(0), Int32(0), Int32(0), Int32(1), Int32(0), Int32(0), Int32(0), Int32(0), Int32(0), Int32(0), grid_dim=2, block_dim=TPB,
     )
     ctx.synchronize()
@@ -1391,21 +1444,19 @@ def main() raises:
         ctx.enqueue_function(spin, wbuf, Int32(200000), grid_dim=64, block_dim=256)
         ctx.synchronize()
 
-    # ---- Timed region: search kernel, download, compaction, script ----
+    # ---- Timed region: upload, search kernel, download, compaction, script ----
     var t0 = perf_counter_ns()
+    ctx.enqueue_copy(dst_buf=dst, src_buf=hst)
     ctx.enqueue_function(
-        kern, dids, dchg, dmeta, dord, dring, dctrl, dkv, dbring,
+        kern, dids, dchg, dmeta, dord, dring, dctrl, dkv, dbring, dstk,
         Int32(ncase), Int32(qcap - 1), Int32(BQ - 1), Int32(kwin), Int32(kwk), Int32(nbig), Int32(escr), Int32(ewin), Int32(escd), Int32(blmaxv), Int32(ewind), Int32(spinr),
         grid_dim=ntg, block_dim=TPB,
     )
     ctx.enqueue_copy(dst_buf=hback, src_buf=dback)
-    ctx.synchronize()
-    var t1 = perf_counter_ns()
-    var nboxes = Int(hback.unsafe_ptr()[nchg64 // 4 + 1])
     var hcq = hback.unsafe_ptr().bitcast[UInt8]().unsafe_origin_cast[MutUntrackedOrigin]()
-    var t2 = perf_counter_ns()
 
-    # Compaction and script, one case per task.
+    # While the GPU works: the host threads for compaction and the script,
+    # one case per task. They wait at a mutex until the download is done.
     var scripts = List[List[Int32]]()
     for _ in range(ncase):
         scripts.append(List[Int32]())
@@ -1422,16 +1473,25 @@ def main() raises:
         m[6] = cind[c]
         m[7] = cmin[c]
     var nxc = Atomic[Int64](0)
+    var mtx = alloc[UInt8](256)
+    for i in range(256):
+        mtx[i] = 0
+    _ = external_call["pthread_mutex_init", Int32](mtx, Int(0))
+    _ = external_call["pthread_mutex_lock", Int32](mtx)
     var job = Job(
         scripts.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin](),
-        UnsafePointer(to=nxc).unsafe_origin_cast[MutUntrackedOrigin](), chp, hcq, idp, inp, meta, ordp, ncase
+        UnsafePointer(to=nxc).unsafe_origin_cast[MutUntrackedOrigin](), chp, hcq, idp, inp, meta, ordp, ncase, mtx
     )
-    # parallelize uses only the 4 performance cores here; pthreads use all.
-    var nth = num_physical_cores()
+    var nth = min(Int(getenv("NTH", "32")), max(1, ncase))
     var tids = alloc[UInt64](nth)
     var jp = UnsafePointer(to=job)
     for i in range(nth):
         _ = external_call["pthread_create", Int32](tids + i, Int(0), cpu_thread, jp)
+    ctx.synchronize()
+    var t1 = perf_counter_ns()
+    var nboxes = Int(hback.unsafe_ptr()[nchg64 // 4 + 1])
+    var t2 = perf_counter_ns()
+    _ = external_call["pthread_mutex_unlock", Int32](mtx)
     for i in range(nth):
         _ = external_call["pthread_join", Int32](tids[i], Int(0))
     _ = nxc.load()  # keep the counter and the job alive until the joins
@@ -1450,11 +1510,11 @@ def main() raises:
     print(out, end="")
     var ms = Float64(t3 - t0) / 1e6
     var err = open("/dev/stderr", "w")
-    err.write("ms ", ms, " threads ", num_physical_cores(), "\n")
+    err.write("ms ", ms, " threads ", nth, "\n")
     # Every case's search ran in search_kernel; the host has no search code.
     err.write("gpu_cases ", ncase, " of ", ncase, "\n")
     err.write(
-        "stats boxes ", nboxes, " qcap ", qcap, " kwin ", kwin, " kwk ", kwk, " gpu_ms ", Float64(t1 - t0) / 1e6,
+        "stats shared_boxes ", nboxes, " qcap ", qcap, " kwin ", kwin, " kwk ", kwk, " gpu_ms ", Float64(t1 - t0) / 1e6,
         " copy_ms ", Float64(t2 - t1) / 1e6, " host_ms ", Float64(t3 - t2) / 1e6, "\n",
     )
     err.close()
