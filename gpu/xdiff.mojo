@@ -151,13 +151,98 @@ def split[G: Int, sp: AddressSpace](
     var fmax = fmid
     var bmin = bmid
     var bmax_ = bmid
-    if gl == 0:
-        kf[Int(fmid)] = off1
-        kb[Int(bmid)] = lim1
+    var ec: Int32 = 0
+    # Register rounds: while both K windows have at most W diagonals, the
+    # lane (d >> 1) % W keeps K of diagonal d in a register and reads its
+    # neighbours with one shuffle. No K memory, no heuristics (they need
+    # more than 256 rounds; such a box has at most 2 * W - 2 lines). In a
+    # threadgroup every warp runs the same rounds.
+    var kfr = off1
+    var kbr = lim1
+    while True:
+        var nfmin = fmin - 1 if fmin > dmin else fmin + 1
+        var nfmax = fmax + 1 if fmax < dmax else fmax - 1
+        var nbmin = bmin - 1 if bmin > dmin else bmin + 1
+        var nbmax = bmax_ + 1 if bmax_ < dmax else bmax_ - 1
+        if nfmax - nfmin > 2 * W - 2 or nbmax - nbmin > 2 * W - 2:
+            break
+        ec += 1
+        var pmin = fmin
+        var pmax = fmax
+        fmin = nfmin
+        fmax = nfmax
+        var p = (fmin & 1) != 0
+        var d = fmin + 2 * ((lane - (fmin >> 1)) & (W - 1))
+        var act = d <= fmax
+        var nb = warp.shuffle_idx(kfr, UInt32((lane + (1 if p else W - 1)) & (W - 1)))
+        var x = (kfr if p else nb) if d - 1 >= pmin else -1
+        var y = (nb if p else kfr) if d + 1 <= pmax else -1
+        var i1 = x + 1 if x >= y else y
+        var prev1 = i1
+        var i2 = i1 - d
+        var pend = False
+        if act:
+            for _ in range(SNP):
+                if i1 >= lim1 or i2 >= lim2 or a[Int(i1)] != b[Int(i2)]:
+                    break
+                i1 += 1
+                i2 += 1
+            pend = i1 - prev1 == SNP
+        coop_snake[True](a, b, lane, pend, i1, i2, off1, lim1, off2, lim2)
+        var hit = NEG
+        if act:
+            kfr = i1
+            if odd and bmin <= d and d <= bmax_ and kbr <= i1:
+                hit = d
+        hit = warp.max(hit)
+        if hit != NEG:
+            si1 = warp.shuffle_idx(kfr, UInt32((hit >> 1) & (W - 1)))
+            si2 = si1 - hit
+            fl = 3
+            return
+        pmin = bmin
+        pmax = bmax_
+        bmin = nbmin
+        bmax_ = nbmax
+        p = (bmin & 1) != 0
+        d = bmin + 2 * ((lane - (bmin >> 1)) & (W - 1))
+        act = d <= bmax_
+        nb = warp.shuffle_idx(kbr, UInt32((lane + (1 if p else W - 1)) & (W - 1)))
+        x = (kbr if p else nb) if d - 1 >= pmin else LINE_MAX
+        y = (nb if p else kbr) if d + 1 <= pmax else LINE_MAX
+        i1 = x if x < y else y - 1
+        prev1 = i1
+        i2 = i1 - d
+        pend = False
+        if act:
+            for _ in range(SNP):
+                if i1 <= off1 or i2 <= off2 or a[Int(i1) - 1] != b[Int(i2) - 1]:
+                    break
+                i1 -= 1
+                i2 -= 1
+            pend = prev1 - i1 == SNP
+        coop_snake[False](a, b, lane, pend, i1, i2, off1, lim1, off2, lim2)
+        hit = NEG
+        if act:
+            kbr = i1
+            if not odd and fmin <= d and d <= fmax and i1 <= kfr:
+                hit = d
+        hit = warp.max(hit)
+        if hit != NEG:
+            si1 = warp.shuffle_idx(kbr, UInt32((hit >> 1) & (W - 1)))
+            si2 = si1 - hit
+            fl = 3
+            return
+    # The windows grew past W: the registers go to the K vectors.
+    var fd = fmin + 2 * ((lane - (fmin >> 1)) & (W - 1))
+    if fd <= fmax:
+        kf[Int(fd)] = kfr
+    var bd0 = bmin + 2 * ((lane - (bmin >> 1)) & (W - 1))
+    if bd0 <= bmax_:
+        kb[Int(bd0)] = kbr
     comptime if G != WARP_SIZE:
         fence()
         barrier()
-    var ec: Int32 = 0
     while True:
         ec += 1
         comptime if G == WARP_SIZE:
