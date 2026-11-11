@@ -1,0 +1,2 @@
+date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-log/def	git-log/min	fuzz	note
+2026-11-11 11:12:37	3c15692	keep	6.3240	10.767918	12.429387	1210.847353	1416.195995	195.315138	189.960433	2472.504067	TITAN RTX baseline: 3c15692 (M3-tuned), unchanged

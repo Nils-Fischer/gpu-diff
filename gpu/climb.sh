@@ -9,6 +9,9 @@
 # 2%), drop (passes, not better), fail. Every attempt adds a row to
 # gpu/log.tsv. After keep, commit; after drop or fail, revert.
 set -uo pipefail
+# Runs of this on the Mac's GPU crashed the Mac three times (WindowServer
+# watchdog panic, 2026-11-10 and -11). Use gpu/climb-cds2.sh.
+[[ ${MAC_GPU:-} == 1 ]] || { echo "gpu/climb.sh runs the GPU on this Mac, which crashed it. Use gpu/climb-cds2.sh (MAC_GPU=1 to force)."; exit 1; }
 cd "$(dirname "$0")/.."
 note=${1:?usage: gpu/climb.sh "<note>" [runs]}
 runs=${2:-5}
