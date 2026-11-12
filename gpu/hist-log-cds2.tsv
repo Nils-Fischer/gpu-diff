@@ -3,3 +3,4 @@ date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-lo
 2026-11-12 14:34:52	101008a+	fail	-	5.51361	5.541783	173.760986	176.92174	51.616861	52.303023	299.902277	INVALID TIMING (all correctness gates passed): device scratch allocation excluded; rerun with allocation/release timed
 2026-11-12 14:37:35	01f5924+	keep	2.8290	5.694456	5.717274	178.396211	186.511451	53.374789	53.532555	313.640423	baseline; device allocation and release inside timer; GPU fallback callbacks
 2026-11-12 14:40:25	2a11b43+	drop	2.7864	5.732335	5.80995	192.059844	193.698183	47.48685	48.023043	292.113995	reset only region IDs instead of whole case index
+2026-11-12 14:43:09	898c7bd+	drop	2.8009	5.520328	5.525371	178.580748	178.392714	54.67739	54.864305	332.722764	warp lookahead skips B lines with no A occurrence
