@@ -4,3 +4,4 @@ date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-lo
 2026-11-12 13:18:23	8132e5c	fail	-	-	-	-	-	-	-	-	288 threadgroups, 24 group workers: increase narrow-box concurrency
 2026-11-12 13:18:35	8132e5c+	fail	-	-	-	-	-	-	-	-	288 threadgroups, 24 group workers: increase narrow-box concurrency
 2026-11-12 13:20:15	8132e5c+	drop	1.5448	5.210964	5.503037	156.715231	384.011542	27.401955	38.260382	248.015737	288 threadgroups, 24 group workers: increase narrow-box concurrency (connection retry)
+2026-11-12 13:22:09	87fb31e+	drop	1.3664	5.67313	5.50615	102.391487	312.418105	26.699146	32.473739	167.101157	144 groups with 96 wide workers
