@@ -8,3 +8,4 @@ date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-lo
 2026-11-12 14:47:57	e5099fd+	fail	-	-	-	-	-	-	-	-	four scalar matches before wide histogram anchor extension
 2026-11-12 14:50:27	d4a946e+	keep	2.2259	4.608311	4.58202	117.207445	117.216989	49.95713	50.666067	320.495333	four scalar matches before wide histogram anchor extension (copy retry)
 2026-11-12 14:53:59	945a174+	drop	2.2171	4.585988	4.586907	116.534653	116.771939	50.025494	50.072729	317.574507	72 groups instead of 144 to reduce per-SM case working sets
+2026-11-12 15:02:44	1339de9+	keep	2.0254	3.405396	3.536999	117.634226	117.207228	49.601187	50.595652	293.789278	eight host compaction threads for up to 256 cases; 32 otherwise
