@@ -759,6 +759,20 @@ def histogram(ids: DP, ch: DP, m: DP, sc: DP, ctrl: DP, red: SP):
             var best_b1: Int32 = -1
             var bp = b0
             while bp < b1:
+                # Git skips records whose A occurrence count exceeds cnt.
+                # Test a warp of B positions at once, while keeping the
+                # exact serial order of all eligible anchor candidates.
+                var probe = bp+lane
+                var pn: Int32 = 0
+                if probe < b1:
+                    pn = counts[Int(ids[Int(probe)])]
+                var present = vote[DType.uint32](pn > 0)
+                common = common or present != 0
+                var eligible = vote[DType.uint32](pn > 0 and pn <= cnt)
+                if eligible == 0:
+                    bp += W
+                    continue
+                bp += Int32(count_trailing_zeros(eligible))
                 var key = ids[Int(bp)]
                 var n = counts[Int(key)]
                 var bn = bp+1
