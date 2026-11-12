@@ -1,0 +1,2 @@
+date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-log/def	git-log/min	fuzz	note
+2026-11-12 14:26:32	b7c51a9	fail	-	-	-	-	-	-	-	-	baseline warp occurrence tiles; GPU Myers callbacks
