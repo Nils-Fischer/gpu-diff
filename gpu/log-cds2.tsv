@@ -1,3 +1,6 @@
 date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-log/def	git-log/min	fuzz	note
 2026-11-11 11:12:37	3c15692	keep	6.3240	10.767918	12.429387	1210.847353	1416.195995	195.315138	189.960433	2472.504067	TITAN RTX baseline: 3c15692 (M3-tuned), unchanged
 2026-11-11 11:41:15	bf47ac9+	keep	1.3536	5.541864	5.571794	111.35711	275.795625	26.793763	32.23293	180.155545	Id upload inside the timer; warps keep a local box stack; rings with tickets (no compare-exchange, plain polls); 144 threadgroups, 48 group workers; host threads start while the GPU works
+2026-11-12 13:18:23	8132e5c	fail	-	-	-	-	-	-	-	-	288 threadgroups, 24 group workers: increase narrow-box concurrency
+2026-11-12 13:18:35	8132e5c+	fail	-	-	-	-	-	-	-	-	288 threadgroups, 24 group workers: increase narrow-box concurrency
+2026-11-12 13:20:15	8132e5c+	drop	1.5448	5.210964	5.503037	156.715231	384.011542	27.401955	38.260382	248.015737	288 threadgroups, 24 group workers: increase narrow-box concurrency (connection retry)
