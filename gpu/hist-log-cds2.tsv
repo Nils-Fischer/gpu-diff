@@ -6,3 +6,4 @@ date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-lo
 2026-11-12 14:43:09	898c7bd+	drop	2.8009	5.520328	5.525371	178.580748	178.392714	54.67739	54.864305	332.722764	warp lookahead skips B lines with no A occurrence
 2026-11-12 14:46:16	b902b4c+	keep	2.6912	5.276633	5.303287	178.102864	177.626813	50.87938	50.91747	311.988931	warp skip of absent and too-frequent B anchors; preserve eligible scan order
 2026-11-12 14:47:57	e5099fd+	fail	-	-	-	-	-	-	-	-	four scalar matches before wide histogram anchor extension
+2026-11-12 14:50:27	d4a946e+	keep	2.2259	4.608311	4.58202	117.207445	117.216989	49.95713	50.666067	320.495333	four scalar matches before wide histogram anchor extension (copy retry)

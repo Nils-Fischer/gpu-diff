@@ -716,6 +716,27 @@ def rarity(ids: DP, counts: DP, lo: Int32, hi: Int32, initial: Int32) -> Int32:
         i += W
     return warp.min(value)
 
+@always_inline
+def hist_step[fwd: Bool](ids: DP, x: Int32, y: Int32, n: Int32) -> Int32:
+    var limit = min(n, W*RU)
+    var k: Int32 = 0
+    while k < min(limit, Int32(4)):
+        var equal: Bool
+        comptime if fwd:
+            equal = ids[Int(x+k)] == ids[Int(y+k)]
+        else:
+            equal = ids[Int(x-1-k)] == ids[Int(y-1-k)]
+        if not equal:
+            return k
+        k += 1
+    if k == limit:
+        return k
+    comptime if fwd:
+        return k+run_step[True](ids,ids,x+k,y+k,limit-k)
+    else:
+        return k+run_step[False](ids,ids,x-k,y-k,limit-k)
+
+
 def histogram(ids: DP, ch: DP, m: DP, sc: DP, ctrl: DP, red: SP):
     var lane = Int32(lane_id())
     var abase = m[0]
@@ -788,13 +809,13 @@ def histogram(ids: DP, ch: DP, m: DP, sc: DP, ctrl: DP, red: SP):
                         var ae = aa+1
                         var be = bb+1
                         while aa > a0 and bb > b0:
-                            var k = run_step[False](ids,ids,aa,bb,min(aa-a0,bb-b0))
+                            var k = hist_step[False](ids,aa,bb,min(aa-a0,bb-b0))
                             aa -= k
                             bb -= k
                             if k < W*RU:
                                 break
                         while ae < a1 and be < b1:
-                            var k = run_step[True](ids,ids,ae,be,min(a1-ae,b1-be))
+                            var k = hist_step[True](ids,ae,be,min(a1-ae,b1-be))
                             ae += k
                             be += k
                             if k < W*RU:
