@@ -476,6 +476,31 @@ count). One scored attempt, then the owner stopped the round: score 6.32
 - Never run the GPU binary on the Mac (it crashed the Mac three times).
   Diagnosis jobs: `. gpu/cds2-lib.sh; job <name> <minutes> "<command>"`.
 
+### TITAN RTX follow-up (2026-11-12)
+
+Three scored tuning attempts passed the byte-for-byte gate; none was kept.
+Best score stays 1.3536, with the earlier per-corpus times above.
+
+| Change | Score | Result |
+|---|---|---|
+| 288 groups, 24 wide workers | 1.5448 | DROP |
+| 144 groups, 96 wide workers | 1.3664 | DROP |
+| Eight host compaction threads | 1.3652 | DROP |
+
+More narrow workers raised bun-port def/min from 111/276 to 157/384 ms.
+More wide workers gave 102/312 ms. Eight host threads gave 107/302 ms;
+bun-edit stayed near 5.4 ms. These results do not show a useful gain from
+worker balance or fewer host threads. Stop after three drops. The GPU still
+wins on bun-port minimal, but loses on the aggregate score. This does not
+prove that another GPU design cannot win. Rounds per box, busy warps over
+time, and idle lanes remain unmeasured; the earlier narrow-round estimate
+is still an estimate.
+
+Two copy failures preceded the first completed run; both are in the log.
+Use /opt/homebrew/bin/bash for climb-cds2.sh on this Mac: /bin/bash fails
+on its final uppercase status expansion, after it writes the score row.
+No GPU program ran on the Mac. No code change was kept or pushed.
+
 ## Fuzz
 
 ```sh
