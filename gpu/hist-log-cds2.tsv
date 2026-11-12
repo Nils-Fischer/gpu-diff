@@ -1,2 +1,3 @@
 date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-log/def	git-log/min	fuzz	note
 2026-11-12 14:26:32	b7c51a9	fail	-	-	-	-	-	-	-	-	baseline warp occurrence tiles; GPU Myers callbacks
+2026-11-12 14:34:52	101008a+	fail	-	5.51361	5.541783	173.760986	176.92174	51.616861	52.303023	299.902277	INVALID TIMING (all correctness gates passed): device scratch allocation excluded; rerun with allocation/release timed
