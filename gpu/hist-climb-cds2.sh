@@ -38,7 +38,12 @@ row() { # status score medians... (one per corpus, then fuzz)
 fail() { echo "FAIL: $1"; row fail - "${meds[@]+"${meds[@]}"}"; exit 1; }
 
 meds=()
-rsync -q gpu/hist.mojo gpu/hist-bridge.c gpu/hist-bench-node.sh "$host:$rdir/gpu/" || fail "copy to $host"
+copied=0
+for attempt in 1 2 3 4 5 6; do
+  if rsync -q gpu/hist.mojo gpu/hist-bridge.c gpu/hist-bench-node.sh "$host:$rdir/gpu/"; then copied=1; break; fi
+  sleep 2
+done
+((copied)) || fail "copy to $host after retries"
 if ! rsh "cd $rdir && gcc -std=c11 -O2 -I fuzz -fopenmp -fPIC -c gpu/hist-bridge.c -o build/hist-bridge.o && ~/mojo-smoke/.venv/bin/mojo build --target-accelerator nvidia:sm_75 \
     gpu/hist.mojo -Xlinker build/hist-bridge.o -Xlinker -lgomp -o build/hist_mojo" > "$tmp/build" 2>&1; then
   grep -A4 'error:' "$tmp/build" | head -20
