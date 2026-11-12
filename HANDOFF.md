@@ -598,3 +598,13 @@ compiler on the GPU in use. It needs a compiler source checkout.
   with experiments and their C shim.
 - `fuzz/vendor/`: unmodified `xdiffi.c` and `xdiff.h` from git master
   (LGPL-2.1), fetched 2026-11-09.
+
+### Histogram preparation (2026-11-12)
+
+Fetched unmodified xhistogram.c and xutils.c from git tag v2.54.0 on cds2.
+The latter is stored as fuzz/vendor/xutils-histogram.c. Integration remains
+open. No oracle check, CPU measurement, or GPU estimate has run.
+Histogram fallback clears the algorithm mask but keeps NEED_MINIMAL.
+More than 64 occurrences alone does not force fallback if a rarer common
+anchor exists. Count actual fallback calls. No GPU binary ran on the Mac;
+no Slurm job was submitted.
