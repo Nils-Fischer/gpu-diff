@@ -601,10 +601,27 @@ compiler on the GPU in use. It needs a compiler source checkout.
 
 ### Histogram preparation (2026-11-12)
 
-Fetched unmodified xhistogram.c and xutils.c from git tag v2.54.0 on cds2.
-The latter is stored as fuzz/vendor/xutils-histogram.c. Integration remains
-open. No oracle check, CPU measurement, or GPU estimate has run.
-Histogram fallback clears the algorithm mask but keeps NEED_MINIMAL.
-More than 64 occurrences alone does not force fallback if a rarer common
-anchor exists. Count actual fallback calls. No GPU binary ran on the Mac;
-no Slurm job was submitted.
+CPU gate complete. See `gpu/histogram-results.md`, `gpu/hist-times-a06.tsv`,
+`gpu/hist-measure-a06.tsv`, and `gpu/hist-levels-a06.tsv`. Reproduce with
+`gpu/hist-prep-cds2.sh`. Git 2.54.0 passed 146 real-file/special numstat
+checks. Oracle, baseline and instrumented output agree for all six inputs
+and 11,090 fuzz cases. C medians of five, best of 8/16/32/64 threads:
+bun-edit def/min 2.968/3.080 ms (8), bun-port 26.721/28.527 ms (32),
+git-log 29.232/29.640 ms (32), fuzz 125.479 ms (32).
+
+Correction: v2.54.0's XDF_DIFF_ALGORITHM_MASK includes NEED_MINIMAL.
+Histogram fallback clears it. Minimal and histogram are exclusive CLI
+algorithms; the last option wins. The histogram harness reads the case's
+minimal field as metadata and models `--minimal --histogram`. Def/min
+therefore have identical trees, with timing noise between runs. OR-ing
+both bits would accidentally run Myers. The previous claim that histogram
+keeps minimal was wrong. No Myers file or gate was changed.
+
+Tree depth: bun-edit 13, bun-port 49, git-log 22. Search/compaction fallback
+calls: 0/0, 21/195, 1/5 per label. The fuzz set covers real fallbacks,
+no-common regions and >64 equal lines, so no new profiles were needed.
+The pre-GPU estimate is 1.7–3.4 / 24.6–50.0 / 19.5–39.1 ms.
+Decision: GO, since the lower estimates can beat C on several inputs.
+The upper estimates lose; ordered index construction and dependent splits
+must be measured. CPU job 806755 completed. No GPU program ran on the Mac.
+GPU implementation and measured hill-climb results follow in the next commit.
