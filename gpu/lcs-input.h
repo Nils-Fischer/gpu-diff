@@ -9,7 +9,12 @@
 #include <time.h>
 typedef struct { int32_t a,b,n,m,words,table,unused0,unused1; } LcsCase;
 typedef struct { int count; long lines,slots; LcsCase *cases; int32_t *ids; } LcsInput;
-static long lcs_read(FILE *f) { long x; if(fscanf(f,"%ld",&x)!=1) {fputs("bad input\n",stderr);exit(2);}return x; }
+static long lcs_read(FILE *f) {
+ int c;do {c=getc_unlocked(f);}while(c!=EOF&&c<=' ');
+ int sign=1;if(c=='-'){sign=-1;c=getc_unlocked(f);}
+ if(c<'0'||c>'9'){fputs("bad input\n",stderr);exit(2);}
+ long x=0;do{x=x*10+c-'0';c=getc_unlocked(f);}while(c>='0'&&c<='9');return x*sign;
+}
 static LcsInput *lcs_open(const char *path) {
  FILE *f=fopen(path,"r");if(!f){perror(path);exit(2);}LcsInput *h=calloc(1,sizeof(*h));
  h->count=lcs_read(f);h->cases=calloc(h->count+1,sizeof(LcsCase));long cap=1024;
