@@ -18,7 +18,7 @@ rsh() { # ssh with retries; use only for short commands that are safe to repeat
 job() { # name minutes command -> the job's stdout on stdout, its stderr on stderr; returns its exit code
   local name=$1 min=$2 cmd=$3 id st
   id=$(ssh -o ConnectTimeout=20 -o BatchMode=yes "$host" "cd $rdir && mkdir -p runs &&
-    sbatch --parsable -p class2 -w a06 --exclusive --gres=gpu:1 -t $min -J $name \
+    sbatch --parsable -p class2 -w a06 --exclusive --cpus-per-task=${JOB_CPUS:-1} --gres=gpu:1 -t $min -J $name \
       -o runs/%j.out -e runs/%j.err --wrap '$cmd; echo \$? > runs/\$SLURM_JOB_ID.rc'") || return 1
   echo "job $id" >&2
   while :; do
