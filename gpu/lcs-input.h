@@ -7,8 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-typedef struct { int32_t a,b,n,m,words,table,unused0,unused1; } LcsCase;
-typedef struct { int count; long lines,slots; LcsCase *cases; int32_t *ids; } LcsInput;
+// a, n: the shorter side (start in ids, lines). b, m: the longer side.
+typedef struct { int32_t a,b,n,m; } LcsCase;
+typedef struct { int count; long lines; LcsCase *cases; int32_t *ids; } LcsInput;
 static long lcs_read(FILE *f) {
  int c;do {c=getc_unlocked(f);}while(c!=EOF&&c<=' ');
  int sign=1;if(c=='-'){sign=-1;c=getc_unlocked(f);}
@@ -27,10 +28,7 @@ static LcsInput *lcs_open(const char *path) {
    for(int i=0;i<n;i++){long id=lcs_read(f);lcs_read(f);if(id<0||id>=INT32_MAX){fputs("id out of range\n",stderr);exit(2);}h->ids[h->lines++]=id+1;}
   }
   if(x->n>x->m){int t=x->a;x->a=x->b;x->b=t;t=x->n;x->n=x->m;x->m=t;}
-  x->words=(x->n+31)/32;x->table=h->slots;h->slots+=(long)x->words*64;
-  long filter=32;while(filter<(long)x->n*32)filter*=2;
-  x->unused0=h->slots;x->unused1=filter-1;h->slots+=filter/32;
-  if(h->slots>INT32_MAX||h->lines>INT32_MAX){fputs("offset overflow\n",stderr);exit(2);}
+  if(h->lines>INT32_MAX){fputs("offset overflow\n",stderr);exit(2);}
  }
  fclose(f);return h;
 }

@@ -1,459 +1,568 @@
-# Full-table Crochemore LCS. One warp per case, state in registers.
-# Each lane owns one word in each 1024-line stripe. Ballots solve carry.
+# LCS length of every case on the GPU. Design: gpu/lcs-results.md.
+# 1. Trim the common prefix and suffix.            (one thread per line)
+# 2. Drop the lines that occur on one side only.   (hash table, then pack)
+# 3. Trim again.
+# 4. Build the Eq words of a diagonal band.        (one warp per 32 columns)
+# 5. Crochemore bit-parallel LCS in the band.      (one warp per case)
+# In step 5 a lane holds R words of the column. Lane i is behind lane i-1 in
+# time, so one shuffle hands over the carry. The Eq words of the next steps
+# are loaded as a batch: the loads overlap, and the steps use registers only.
 from std.sys import argv
 from std.os import getenv
-from std.time import perf_counter_ns
 from std.ffi import external_call
-from std.bit import pop_count
+from std.bit import pop_count, count_trailing_zeros
 from std.atomic import Atomic
 from max.gpu import block_idx, thread_idx, lane_id
-from max.gpu.sync import syncwarp
 from max.gpu.primitives import warp
 from max.gpu.primitives.warp import vote
 from max.gpu.host import DeviceContext
 comptime P = UnsafePointer[Int32, MutAnyOrigin]
+comptime HP = UnsafePointer[UInt8, MutUntrackedOrigin]
+comptime BIG = 1 << 28
+comptime NOBAND = 1 << 30
 
 @always_inline
-def slot_for(key: UInt32) -> Int:
-    return Int((key * UInt32(2654435761)) & 63)
+def amin(p: P, val: Int32):
+    var cur=p[0]
+    while val<cur:
+        if Atomic.compare_exchange(p,cur,val):
+            break
+        cur=Atomic.load(p)
 
-def masks(ids: P, meta: P, keys: P, bits: P, count: Int32):
-    var c=Int(block_idx.x)*8+Int(thread_idx.x)//32
-    if c>=Int(count):
+# (prefix, suffix) of the first trim.
+@always_inline
+def trim1(meta: P, c: Int) -> SIMD[DType.int32,2]:
+    var mn=min(meta[c*8+1],meta[c*8+3])
+    var p=min(meta[c*8+4],mn)
+    return SIMD[DType.int32,2](p,min(meta[c*8+5],mn-p))
+
+# After both trims: (row start, rows, column start, columns, lines trimmed).
+@always_inline
+def geo(meta3: P, c: Int) -> SIMD[DType.int32,8]:
+    var n=meta3[c*8+1]
+    var m=meta3[c*8+3]
+    var mn=min(n,m)
+    var p=min(meta3[c*8+4],mn)
+    var s=min(meta3[c*8+5],mn-p)
+    return SIMD[DType.int32,8](meta3[c*8]+p,n-p-s,meta3[c*8+2]+p,m-p-s,p+s,0,0,0)
+
+# The band. A match (row i, column c) is in the band when i-c is in
+# [-ins, del], with ins+del <= 1024*R-32. The window of 32*R words that
+# starts at word max(0,c-ins)//32 covers it. Returns ins; BIG means that the
+# window covers all rows; -1 means that no band fits.
+@always_inline
+def ins_limit(n: Int, m: Int, R: Int) -> Int:
+    if (n+31)>>5<=32*R:
+        return BIG
+    var d=n-m
+    var budget=1024*R-32-abs(d)
+    if budget<0:
+        return -1
+    return budget//2+max(0,-d)
+
+@always_inline
+def slot_of(key: Int32, cap: Int) -> Int:
+    return Int((UInt64(UInt32(key)*UInt32(2654435761))*UInt64(cap))>>32)
+
+def k_trim(ids: P, owner: P, meta: P, rwords: Int32):
+    var word=Int(block_idx.x)*32+Int(thread_idx.x)//32
+    if word>=Int(rwords):
         return
     var lane=Int(lane_id())
-    var a=Int(meta[c*8])
-    var n=Int(meta[c*8+2])
-    var words=Int(meta[c*8+4])
-    var base=Int(meta[c*8+5])
-    var fb=Int(meta[c*8+6])
-    var fm=UInt32(meta[c*8+7])
-    for s in range(lane,Int(fm+1)//32,32):
-        bits[fb+s]=0
-    syncwarp()
-    for w in range(lane,words,32):
-        var t=base+w*64
-        for s in range(64):
-            keys[t+s]=0
-            bits[t+s]=0
-        for i in range(w*32,min(n,w*32+32)):
-            var key=ids[a+i]
-            var bit=(UInt32(key)*UInt32(2654435761))&fm
-            var bp=bits+fb+Int(bit>>5)
-            var bm=Int32(UInt32(1)<<(bit&31))
-            var expected=Atomic.load(bp)
-            while (expected&bm)==0:
-                if Atomic.compare_exchange(bp,expected,expected|bm):
-                    break
-            var s=slot_for(UInt32(key))
-            while keys[t+s]!=0 and keys[t+s]!=key:
-                s=(s+1)&63
-            keys[t+s]=key
-            bits[t+s]=Int32(UInt32(bits[t+s]) | (UInt32(1)<<UInt32(i&31)))
-
-@always_inline
-def solve[R: Int](ids: P, meta: P, keys: P, bits: P, result: P, c: Int):
-    var lane=Int(lane_id())
-    var n=Int(meta[c*8+2])
+    var c=Int(owner[word])
+    var a0=Int(meta[c*8])
+    var n=Int(meta[c*8+1])
+    var b0=Int(meta[c*8+2])
     var m=Int(meta[c*8+3])
-    var words=Int(meta[c*8+4])
-    var base=Int(meta[c*8+5])
-    var b=Int(meta[c*8+1])
-    var fb=Int(meta[c*8+6])
-    var fm=UInt32(meta[c*8+7])
-    var v=SIMD[DType.uint32,R](~UInt32(0))
-    for j in range(m):
-        var key=ids[b+j]
-        var bit=(UInt32(key)*UInt32(2654435761))&fm
-        if (UInt32(bits[fb+Int(bit>>5)])&(UInt32(1)<<(bit&31)))==0:
-            continue
-        var carry=UInt32(0)
-        comptime for r in range(R):
-            var w=r*32+lane
-            var eq=UInt32(0)
-            if w<words:
-                var t=base+w*64
-                var s=slot_for(UInt32(key))
-                while keys[t+s]!=0 and keys[t+s]!=key:
-                    s=(s+1)&63
-                if keys[t+s]==key:
-                    eq=UInt32(bits[t+s])
-            var old=v[r]
-            var sum=old+(old&eq)
-            var g=vote[DType.uint32](sum<old)
-            var p=vote[DType.uint32](sum==~UInt32(0))
-            var cs=(p+(g<<1)+carry)^p
-            v[r]=(sum+((cs>>UInt32(lane))&1))|(old&~eq)
-            carry=(g>>31)|((p>>31)&(cs>>31))
-    var length=Int32(0)
-    comptime for r in range(R):
-        var w=r*32+lane
-        var valid=max(0,min(32,n-w*32))
-        var mask=~UInt32(0) if valid==32 else (UInt32(1)<<UInt32(valid))-1
-        length+=Int32(pop_count(~v[r]&mask))
-    length=warp.sum(length)
+    var k=word*32+lane-a0
+    var front=False
+    var back=False
+    if k<min(n,m):
+        front=ids[a0+k]!=ids[b0+k]
+        back=ids[a0+n-1-k]!=ids[b0+m-1-k]
+    var fm=vote[DType.uint32](front)
+    var bm=vote[DType.uint32](back)
     if lane==0:
-        result[c]=length
+        if fm!=0:
+            amin(meta+c*8+4,Int32(word*32-a0+Int(count_trailing_zeros(fm))))
+        if bm!=0:
+            amin(meta+c*8+5,Int32(word*32-a0+Int(count_trailing_zeros(bm))))
 
-def lcs(ids: P, meta: P, keys: P, bits: P, result: P, count: Int32):
-    var c=Int(block_idx.x)*8+Int(thread_idx.x)//32
-    if c>=Int(count):
+# The table of a case holds (id, seen in columns) for each row id.
+def k_insert(ids: P, owner: P, meta: P, tab: P, rwords: Int32):
+    var word=Int(block_idx.x)*32+Int(thread_idx.x)//32
+    if word>=Int(rwords):
         return
-    var words=Int(meta[c*8+4])
-    if words<=32:
-        solve[1](ids,meta,keys,bits,result,c)
-    elif words<=64:
-        solve[2](ids,meta,keys,bits,result,c)
-    elif words<=128:
-        solve[4](ids,meta,keys,bits,result,c)
-    elif words<=256:
-        solve[8](ids,meta,keys,bits,result,c)
-    elif words<=512:
-        solve[16](ids,meta,keys,bits,result,c)
-    elif words<=1024:
-        solve[32](ids,meta,keys,bits,result,c)
-    else:
-        solve[64](ids,meta,keys,bits,result,c)
-
-# Shared-memory carry pipeline: neighbouring warps work on different columns.
-from std.memory import stack_allocation
-from std.atomic import Ordering
-from max.gpu.memory import AddressSpace
-from max.gpu.sync import barrier
-comptime SP=UnsafePointer[Int32,MutAnyOrigin,address_space=AddressSpace.SHARED]
-
-@always_inline
-def pipe_solve[R: Int](ids: P,meta: P,keys: P,bits: P,c: Int,mail: SP,progress: SP,partial: SP):
-    var wi=Int(thread_idx.x)//32
-    var lane=Int(lane_id())
-    var n=Int(meta[c*8+2])
-    var m=Int(meta[c*8+3])
-    var words=Int(meta[c*8+4])
-    var nw=(words+R*32-1)//(R*32)
-    if wi>=nw:
+    var c=Int(owner[word])
+    var a0=Int(meta[c*8])
+    var t=trim1(meta,c)
+    var k=word*32+Int(lane_id())-a0
+    if k<Int(t[0]) or k>=Int(meta[c*8+1])-Int(t[1]):
         return
-    var base=Int(meta[c*8+5])
-    var b=Int(meta[c*8+1])
-    var fb=Int(meta[c*8+6])
-    var fm=UInt32(meta[c*8+7])
-    var v=SIMD[DType.uint32,R](~UInt32(0))
-    for j in range(m):
-        var key=ids[b+j]
-        var bit=(UInt32(key)*UInt32(2654435761))&fm
-        if (UInt32(bits[fb+Int(bit>>5)])&(UInt32(1)<<(bit&31)))==0:
-            if lane==0:
-                Atomic.store[ordering=Ordering.RELAXED](progress+wi,Int32(j+1))
-            continue
-        var carry=UInt32(0)
-        if wi>0:
-            var p=mail+(wi-1)*64+(j&63)
-            var tag=Int32(0)
-            while True:
-                if lane==0:
-                    tag=Atomic.load[ordering=Ordering.RELAXED](p)
-                tag=warp.shuffle_idx(tag,0)
-                if Int(tag>>1)==j+1:
-                    break
-            carry=UInt32(tag&1)
-        comptime for r in range(R):
-            var w=(wi*R+r)*32+lane
-            var eq=UInt32(0)
-            if w<words:
-                var t=base+w*64
-                var s=slot_for(UInt32(key))
-                while keys[t+s]!=0 and keys[t+s]!=key:
-                    s=(s+1)&63
-                if keys[t+s]==key:
-                    eq=UInt32(bits[t+s])
-            var old=v[r]
-            var sum=old+(old&eq)
-            var g=vote[DType.uint32](sum<old)
-            var p=vote[DType.uint32](sum==~UInt32(0))
-            var cs=(p+(g<<1)+carry)^p
-            v[r]=(sum+((cs>>UInt32(lane))&1))|(old&~eq)
-            carry=(g>>31)|((p>>31)&(cs>>31))
-        if wi+1<nw:
-            if lane==0:
-                while Int(Atomic.load[ordering=Ordering.RELAXED](progress+wi+1))<j-63:
-                    pass
-                Atomic.store[ordering=Ordering.RELAXED](mail+wi*64+(j&63),Int32((j+1)*2)+Int32(carry))
-            syncwarp()
-        if lane==0:
-            Atomic.store[ordering=Ordering.RELAXED](progress+wi,Int32(j+1))
-    var length=Int32(0)
-    comptime for r in range(R):
-        var w=(wi*R+r)*32+lane
-        var valid=max(0,min(32,n-w*32))
-        var mask=~UInt32(0) if valid==32 else (UInt32(1)<<UInt32(valid))-1
-        length+=Int32(pop_count(~v[r]&mask))
-    length=warp.sum(length)
-    if lane==0:
-        partial[wi]=length
-
-def pipeline(ids: P,meta: P,keys: P,bits: P,result: P,count: Int32,only_missing: Int32):
-    var c=Int(block_idx.x)
-    if c>=Int(count):
-        return
-    var words=Int(meta[c*8+4])
-    if words<=32 or (only_missing!=0 and result[c]>=0):
-        return
-    var mail=stack_allocation[512,Int32,address_space=AddressSpace.SHARED]().unsafe_origin_cast[MutAnyOrigin]()
-    var progress=stack_allocation[8,Int32,address_space=AddressSpace.SHARED]().unsafe_origin_cast[MutAnyOrigin]()
-    var partial=stack_allocation[8,Int32,address_space=AddressSpace.SHARED]().unsafe_origin_cast[MutAnyOrigin]()
-    var t=Int(thread_idx.x)
-    for i in range(t,512,256):
-        mail[i]=0
-    if t<8:
-        progress[t]=0
-        partial[t]=0
-    barrier()
-    if words<=256:
-        pipe_solve[1](ids,meta,keys,bits,c,mail,progress,partial)
-    elif words<=512:
-        pipe_solve[2](ids,meta,keys,bits,c,mail,progress,partial)
-    elif words<=1024:
-        pipe_solve[4](ids,meta,keys,bits,c,mail,progress,partial)
-    else:
-        pipe_solve[8](ids,meta,keys,bits,c,mail,progress,partial)
-    barrier()
-    if t<32:
-        var length=partial[t] if t<8 else Int32(0)
-        length=warp.sum(length)
-        if t==0:
-            result[c]=length
-
-@always_inline
-def band_solve[R: Int](ids: P, meta: P, keys: P, bits: P, result: P, c: Int):
-    var lane=Int(lane_id())
-    var n=Int(meta[c*8+2])
-    var m=Int(meta[c*8+3])
-    var words=Int(meta[c*8+4])
-    var base=Int(meta[c*8+5])
-    var b=Int(meta[c*8+1])
-    var fb=Int(meta[c*8+6])
-    var fm=UInt32(meta[c*8+7])
-    var radius=max(32,m-n)
-    if radius>=n//2:
-        radius=n+m
+    var key=ids[a0+k]
+    var off=Int(meta[c*8+6])
+    var cap=Int(meta[c*8+7])
+    var slot=slot_of(key,cap)
     while True:
-        var v=SIMD[DType.uint32,R](~UInt32(0))
-        for j in range(m):
-            var key=ids[b+j]
-            var bit=(UInt32(key)*UInt32(2654435761))&fm
-            if (UInt32(bits[fb+Int(bit>>5)])&(UInt32(1)<<(bit&31)))==0:
-                continue
-            var carry=UInt32(0)
-            comptime for r in range(R):
-                if r*1024>j+radius or (r+1)*1024<=j-radius:
-                    continue
-                var w=r*32+lane
-                var eq=UInt32(0)
-                if w<words:
-                    var t=base+w*64
-                    var s=slot_for(UInt32(key))
-                    while keys[t+s]!=0 and keys[t+s]!=key:
-                        s=(s+1)&63
-                    if keys[t+s]==key:
-                        eq=UInt32(bits[t+s])
-                var lo=max(0,j-radius-w*32)
-                var hi=min(32,j+radius-w*32+1)
-                if lo>=32 or hi<=0:
-                    eq=0
-                else:
-                    var lm=~UInt32(0)<<UInt32(lo)
-                    var hm=~UInt32(0) if hi==32 else (UInt32(1)<<UInt32(hi))-1
-                    eq &= lm&hm
-                var old=v[r]
-                var sum=old+(old&eq)
-                var g=vote[DType.uint32](sum<old)
-                var p=vote[DType.uint32](sum==~UInt32(0))
-                var cs=(p+(g<<1)+carry)^p
-                v[r]=(sum+((cs>>UInt32(lane))&1))|(old&~eq)
-                carry=(g>>31)|((p>>31)&(cs>>31))
-        var length=Int32(0)
-        comptime for r in range(R):
-            var w=r*32+lane
-            var valid=max(0,min(32,n-w*32))
-            var mask=~UInt32(0) if valid==32 else (UInt32(1)<<UInt32(valid))-1
-            length+=Int32(pop_count(~v[r]&mask))
-        length=warp.sum(length)
-        if n+m-2*Int(length)<=radius or radius>=n+m:
-            if lane==0:
-                result[c]=length
-            return
-        radius*=2
-        if radius>=n//2:
-            radius=n+m
+        var q=tab+2*(off+slot)
+        var cur=q[0]
+        if cur==key:
+            break
+        if cur==0:
+            var expected=Int32(0)
+            if Atomic.compare_exchange(q,expected,key):
+                break
+            if Atomic.load(q)==key:
+                break
+        slot+=1
+        if slot==cap:
+            slot=0
 
-def band_lcs(ids: P, meta: P, keys: P, bits: P, result: P, count: Int32):
-    var c=Int(block_idx.x)*8+Int(thread_idx.x)//32
-    if c>=Int(count):
+# side 1: a column line stays if its id is in the table; it marks the id.
+# side 0: a row line stays if its id has a mark.
+def k_keep(ids: P, owner: P, meta: P, tab: P, keep: P, first: Int32, last: Int32, side: Int32):
+    var word=Int(first)+Int(block_idx.x)*32+Int(thread_idx.x)//32
+    if word>=Int(last):
         return
-    var words=Int(meta[c*8+4])
-    if words<=32:
-        band_solve[1](ids,meta,keys,bits,result,c)
-    elif words<=64:
-        band_solve[2](ids,meta,keys,bits,result,c)
-    elif words<=128:
-        band_solve[4](ids,meta,keys,bits,result,c)
-    elif words<=256:
-        band_solve[8](ids,meta,keys,bits,result,c)
-    elif words<=512:
-        band_solve[16](ids,meta,keys,bits,result,c)
-    elif words<=1024:
-        band_solve[32](ids,meta,keys,bits,result,c)
-    else:
-        band_solve[64](ids,meta,keys,bits,result,c)
+    var c=Int(owner[word])
+    var base=Int(meta[c*8+2*Int(side)])
+    var size=Int(meta[c*8+2*Int(side)+1])
+    var t=trim1(meta,c)
+    var k=word*32+Int(lane_id())-base
+    var stay=False
+    if k>=Int(t[0]) and k<size-Int(t[1]):
+        var key=ids[base+k]
+        var off=Int(meta[c*8+6])
+        var cap=Int(meta[c*8+7])
+        var slot=slot_of(key,cap)
+        while True:
+            var q=tab+2*(off+slot)
+            var cur=q[0]
+            if cur==key:
+                if side!=0:
+                    q[1]=1
+                    stay=True
+                else:
+                    stay=q[1]!=0
+                break
+            if cur==0:
+                break
+            slot+=1
+            if slot==cap:
+                slot=0
+    var mask=vote[DType.uint32](stay)
+    if Int(lane_id())==0:
+        keep[word]=Int32(mask)
 
-def small_lcs(ids: P,meta: P,keys: P,bits: P,result: P,count: Int32,only_missing: Int32):
-    var c=Int(block_idx.x)*8+Int(thread_idx.x)//32
-    if c<Int(count) and meta[c*8+4]<=32 and (only_missing==0 or result[c]<0):
-        solve[1](ids,meta,keys,bits,result,c)
-
-# A 1024-bit rolling band. Bits below the window are frozen; bits above
-# it are still 1. Save the zero count of each word that leaves the window.
-# D <= radius certifies exactness. Otherwise widen, then use the full table.
-def rolling(ids: P,meta: P,keys: P,bits: P,result: P,count: Int32):
-    var c=Int(block_idx.x)*8+Int(thread_idx.x)//32
-    if c>=Int(count):
+# Pack the lines that stay. blockbase holds the rank of each 1024-line block.
+def k_pack(ids: P, keep: P, blockbase: P, cid: P, words: Int32):
+    var blk=Int(block_idx.x)
+    var wi=Int(thread_idx.x)//32
+    if blk*32+wi>=Int(words):
         return
     var lane=Int(lane_id())
-    if lane==0:
-        result[c]=-1
-    var n=Int(meta[c*8+2])
-    var m=Int(meta[c*8+3])
-    if n<128 or m-n>256:
+    var kw=UInt32(0)
+    if blk*32+lane<Int(words):
+        kw=UInt32(keep[blk*32+lane])
+    var before=warp.sum(Int32(pop_count(kw)) if lane<wi else Int32(0))
+    var mask=warp.shuffle_idx(kw,UInt32(wi))
+    if ((mask>>UInt32(lane))&1)!=0:
+        var below=mask&((UInt32(1)<<UInt32(lane))-1)
+        cid[Int(blockbase[blk])+Int(before)+Int(pop_count(below))]=ids[(blk*32+wi)*32+lane]
+
+def k_trim2(cid: P, owner: P, meta: P, meta3: P, rwords: Int32):
+    var word=Int(block_idx.x)*32+Int(thread_idx.x)//32
+    if word>=Int(rwords):
         return
-    var words=Int(meta[c*8+4])
-    var base=Int(meta[c*8+5])
-    var b=Int(meta[c*8+1])
-    var fb=Int(meta[c*8+6])
-    var fm=UInt32(meta[c*8+7])
-    var radius=max(32,m-n)
-    while radius<=256:
-        var v=~UInt32(0)
-        var low=0
-        var prefix=Int32(0)
-        for j in range(m):
-            var newlow=max(0,j-radius)//32
-            if newlow>low:
-                prefix+=warp.shuffle_idx(Int32(pop_count(~v)),0)
-                var shifted=warp.shuffle_idx(v,UInt32((lane+1)&31))
-                v=shifted if lane<31 else ~UInt32(0)
-                low=newlow
-            var key=ids[b+j]
-            var bit=(UInt32(key)*UInt32(2654435761))&fm
-            if (UInt32(bits[fb+Int(bit>>5)])&(UInt32(1)<<(bit&31)))==0:
-                continue
-            var w=low+lane
+    var lane=Int(lane_id())
+    var c=Int(owner[word])
+    var a=Int(meta3[c*8])
+    var n=Int(meta3[c*8+1])
+    var b=Int(meta3[c*8+2])
+    var m=Int(meta3[c*8+3])
+    var first=word*32-Int(meta[c*8])
+    var k=first+lane
+    var front=False
+    var back=False
+    if k<min(n,m):
+        front=cid[a+k]!=cid[b+k]
+        back=cid[a+n-1-k]!=cid[b+m-1-k]
+    var fm=vote[DType.uint32](front)
+    var bm=vote[DType.uint32](back)
+    if lane==0:
+        if fm!=0:
+            amin(meta3+c*8+4,Int32(first+Int(count_trailing_zeros(fm))))
+        if bm!=0:
+            amin(meta3+c*8+5,Int32(first+Int(count_trailing_zeros(bm))))
+
+# Eq words of 32 columns for the window words x, x+32*R, ... (x = r*32+lane).
+# The lane keeps the 32 row ids of its word in registers and compares.
+@always_inline
+def eq_build(cid: P, meta3: P, e: P, pm: P, c: Int, c0: Int, r: Int, R: Int):
+    var g=geo(meta3,c)
+    var n=Int(g[1])
+    var m=Int(g[3])
+    if c0>=m or n<=0:
+        return
+    var lim=ins_limit(n,m,R)
+    if lim<0:
+        return
+    var abase=Int(g[0])
+    var bbase=Int(g[2])
+    var x=r*32+Int(lane_id())
+    var row=Int(pm[c])
+    var keys=SIMD[DType.int32,32](0)
+    comptime for k in range(32):
+        if c0+k<m:
+            keys[k]=cid[bbase+c0+k]
+    var mine=SIMD[DType.int32,32](0)
+    var cur=-1
+    for k in range(32):
+        var col=c0+k
+        if col>=m:
+            break
+        var lo=max(0,col-lim)>>5
+        var w=lo+((x-lo)&(32*R-1))
+        if w*32<n:
+            if w!=cur:
+                comptime for b in range(32):
+                    mine[b]=cid[abase+w*32+b] if w*32+b<n else Int32(0)
+                cur=w
+            var key=keys[k]
             var eq=UInt32(0)
-            if w<words and w*32<=j+radius and w*32+31>=j-radius:
-                var t=base+w*64
-                var s=slot_for(UInt32(key))
-                while keys[t+s]!=0 and keys[t+s]!=key:
-                    s=(s+1)&63
-                if keys[t+s]==key:
-                    eq=UInt32(bits[t+s])
-                var lo=max(0,j-radius-w*32)
-                var hi=min(32,j+radius-w*32+1)
-                var lm=~UInt32(0)<<UInt32(lo)
-                var hm=~UInt32(0) if hi==32 else (UInt32(1)<<UInt32(hi))-1
-                eq &= lm&hm
-            var sum=v+(v&eq)
-            var g=vote[DType.uint32](sum<v)
-            var p=vote[DType.uint32](sum==~UInt32(0))
-            var cs=(p+(g<<1))^p
-            v=(sum+((cs>>UInt32(lane))&1))|(v&~eq)
-        var valid=max(0,min(32,n-(low+lane)*32))
-        var mask=~UInt32(0) if valid==32 else (UInt32(1)<<UInt32(valid))-1
-        var length=prefix+warp.sum(Int32(pop_count(~v&mask)))
-        if n+m-2*Int(length)<=radius:
-            if lane==0:
-                result[c]=length
-            return
-        radius*=2
+            comptime for b in range(32):
+                eq|=(UInt32(1)<<UInt32(b)) if mine[b]==key else UInt32(0)
+            e[(row+col)*32*R+x]=Int32(eq)
+
+def k_eq1(cid: P, owner: P, meta: P, meta3: P, e: P, pm: P, first: Int32, last: Int32):
+    var word=Int(first)+Int(block_idx.x)*8+Int(thread_idx.x)//32
+    if word>=Int(last):
+        return
+    var c=Int(owner[word])
+    eq_build(cid,meta3,e,pm,c,word*32-Int(meta[c*8+2]),0,1)
+
+def k_eqw(cid: P, meta3: P, e: P, pm: P, tasks: P, count: Int32, R: Int32):
+    var g=Int(block_idx.x)*8+Int(thread_idx.x)//32
+    var t=g//Int(R)
+    if t>=Int(count):
+        return
+    eq_build(cid,meta3,e,pm,Int(tasks[t*2]),Int(tasks[t*2+1]),g%Int(R),Int(R))
+
+@always_inline
+def zeros(v: UInt32, valid: Int) -> Int32:
+    var k=max(0,min(32,valid))
+    var mask=~UInt32(0) if k==32 else (UInt32(1)<<UInt32(k))-1
+    return Int32(pop_count(~v&mask))
+
+# Word w runs column c at time c+w. It gets the carry of word w-1, which the
+# lane below made one step earlier. A lane holds the words w = x mod 32*R that
+# are in the window; when a word leaves the window, the lane saves its zero
+# count and starts the word 32*R higher. B steps make one batch.
+# The lowest word of the window takes no carry: the lane below then holds the
+# top word of the window. The gate mask says in which steps the carry counts.
+@always_inline
+def dp[R: Int, B: Int](meta: P, meta3: P, e: P, pm: P, result: P, c: Int):
+    var lane=Int(lane_id())
+    var t1=trim1(meta,c)
+    var g=geo(meta3,c)
+    var n=Int(g[1])
+    var m=Int(g[3])
+    var fixed=Int(t1[0])+Int(t1[1])+Int(g[4])
+    if n<=0 or m<=0:
+        if lane==0:
+            result[c]=Int32(fixed)
+        return
+    var lim=ins_limit(n,m,R)
+    if lim<0:
+        if lane==0:
+            result[c]=Int32(-1-NOBAND)
+        return
+    var nw=(n+31)>>5
+    var row=Int(pm[c])
+    var w=SIMD[DType.int32,R](0)
+    var v=SIMD[DType.uint32,R](~UInt32(0))
+    var cout=SIMD[DType.uint32,R](0)
+    var gate=SIMD[DType.uint32,R](0)
+    comptime for r in range(R):
+        w[r]=Int32(r*32+lane)
+    var acc=Int32(0)
+    var total=m+min(nw-1,(max(0,m-1-lim)>>5)+32*R-1)
+    var src=UInt32((lane+31)&31)
+    for t0 in range(0,total,B):
+        var q=SIMD[DType.uint32,R*B](0)
+        comptime for r in range(R):
+            var wr=Int(w[r])
+            var c0=t0-wr
+            if c0>=lim+32*(wr+1):
+                acc+=zeros(v[r],n-32*wr)
+                v[r]=~UInt32(0)
+                wr+=32*R
+                c0-=32*R
+                w[r]=Int32(wr)
+            var cs=0 if wr<32*R else lim+32*(wr-32*R+1)
+            var ce=min(lim+32*(wr+1)-1,m-1)
+            var klo=max(0,cs-c0)
+            var khi=min(B,ce+1-c0)
+            var kg=min(khi,lim+32*wr-c0)
+            var am=UInt32(0)
+            var gm=UInt32(0)
+            if khi>klo and wr<nw:
+                am=(~UInt32(0)>>UInt32(32-(khi-klo)))<<UInt32(klo)
+                if wr>0 and kg>klo:
+                    gm=(~UInt32(0)>>UInt32(32-(kg-klo)))<<UInt32(klo)
+            gate[r]=gm
+            var base=(row+c0)*32*R+r*32+lane
+            comptime for k in range(B):
+                if ((am>>UInt32(k))&1)!=0:
+                    q[r*B+k]=UInt32(e[base+k*32*R])
+        comptime for k in range(B):
+            var sh=SIMD[DType.uint32,R](0)
+            comptime for r in range(R):
+                sh[r]=warp.shuffle_idx(cout[r],src)
+            comptime for r in range(R):
+                var cin=sh[(r+R-1)%R] if lane==0 else sh[r]
+                cin&=gate[r]>>UInt32(k)
+                var old=v[r]
+                var eq=q[r*B+k]
+                var s1=old+(old&eq)
+                var s2=s1+cin
+                v[r]=s2|(old&~eq)
+                cout[r]=(UInt32(1) if s1<old else UInt32(0))|(UInt32(1) if s2<s1 else UInt32(0))
+    comptime for r in range(R):
+        acc+=zeros(v[r],n-32*Int(w[r]))
+    var length=Int(warp.sum(acc))
+    if lane==0:
+        result[c]=Int32(fixed+length) if (lim>=BIG or m-length<=lim) else Int32(-1-(m-length))
+
+def k_dp1(meta: P, meta3: P, e: P, pm: P, result: P, count: Int32):
+    var c=Int(block_idx.x)*8+Int(thread_idx.x)//32
+    if c<Int(count):
+        dp[1,32](meta,meta3,e,pm,result,c)
+
+def k_dp2(meta: P, meta3: P, e: P, pm: P, result: P, list: P, count: Int32):
+    var i=Int(block_idx.x)*8+Int(thread_idx.x)//32
+    if i<Int(count):
+        dp[2,16](meta,meta3,e,pm,result,Int(list[i]))
+
+def k_dp4(meta: P, meta3: P, e: P, pm: P, result: P, list: P, count: Int32):
+    var i=Int(block_idx.x)*8+Int(thread_idx.x)//32
+    if i<Int(count):
+        dp[4,8](meta,meta3,e,pm,result,Int(list[i]))
+
+def k_dp8(meta: P, meta3: P, e: P, pm: P, result: P, list: P, count: Int32):
+    var i=Int(block_idx.x)*8+Int(thread_idx.x)//32
+    if i<Int(count):
+        dp[8,4](meta,meta3,e,pm,result,Int(list[i]))
+
+def k_dp16(meta: P, meta3: P, e: P, pm: P, result: P, list: P, count: Int32):
+    var i=Int(block_idx.x)*8+Int(thread_idx.x)//32
+    if i<Int(count):
+        dp[16,2](meta,meta3,e,pm,result,Int(list[i]))
+
+def k_dp32(meta: P, meta3: P, e: P, pm: P, result: P, list: P, count: Int32):
+    var i=Int(block_idx.x)*8+Int(thread_idx.x)//32
+    if i<Int(count):
+        dp[32,1](meta,meta3,e,pm,result,Int(list[i]))
+
+def k_dp64(meta: P, meta3: P, e: P, pm: P, result: P, list: P, count: Int32):
+    var i=Int(block_idx.x)*8+Int(thread_idx.x)//32
+    if i<Int(count):
+        dp[64,1](meta,meta3,e,pm,result,Int(list[i]))
+
+def now() -> Float64:
+    return external_call["lcs_ms",Float64]()
+
+# LCS_TRACE=1: wait after each phase and print its time. Not for timing runs.
+def mark(ctx: DeviceContext, trace: Bool, label: StringLiteral, mut last: Float64) raises:
+    if trace:
+        ctx.synchronize()
+        var t=now()
+        print(label,t-last)
+        last=t
 
 def main() raises:
     var args=argv()
     var path=String(args[1])
-    var h=external_call["lcs_load",UnsafePointer[UInt8,MutUntrackedOrigin]](path.unsafe_ptr())
+    var h=external_call["lcs_load",HP](path.unsafe_ptr())
     var n=external_call["lcs_size",Int](h,Int32(0))
-    var nl=external_call["lcs_size",Int](h,Int32(1))
-    var ns=external_call["lcs_size",Int](h,Int32(2))
-    var ip=external_call["lcs_data",UnsafePointer[Int32,MutUntrackedOrigin]](h,Int32(0))
-    var mp=external_call["lcs_data",UnsafePointer[Int32,MutUntrackedOrigin]](h,Int32(1))
+    var words=external_call["lcs_size",Int](h,Int32(1))
+    var rwords=external_call["lcs_size",Int](h,Int32(2))
+    var slots=external_call["lcs_size",Int](h,Int32(3))
+    var blocks=(words+31)//32
     var ctx=DeviceContext()
-    _=ctx.compile_function[masks]()
-    var mode=String(getenv("LCS_MODE","rolling"))
-    if mode=="rolling":
-        _=ctx.compile_function[rolling]()
-        _=ctx.compile_function[pipeline]()
-        _=ctx.compile_function[small_lcs]()
-    elif mode=="band":
-        _=ctx.compile_function[band_lcs]()
-    elif mode=="pipeline":
-        _=ctx.compile_function[pipeline]()
-        _=ctx.compile_function[small_lcs]()
-    elif mode=="warp":
-        _=ctx.compile_function[lcs]()
-    else:
-        raise Error("LCS_MODE must be warp, pipeline, band or rolling")
-    # Context and kernel compilation excluded. All algorithm buffers timed.
+    _=ctx.compile_function[k_trim]()
+    _=ctx.compile_function[k_insert]()
+    _=ctx.compile_function[k_keep]()
+    _=ctx.compile_function[k_pack]()
+    _=ctx.compile_function[k_trim2]()
+    _=ctx.compile_function[k_eq1]()
+    _=ctx.compile_function[k_eqw]()
+    _=ctx.compile_function[k_dp1]()
+    _=ctx.compile_function[k_dp2]()
+    _=ctx.compile_function[k_dp4]()
+    _=ctx.compile_function[k_dp8]()
+    _=ctx.compile_function[k_dp16]()
+    _=ctx.compile_function[k_dp32]()
+    _=ctx.compile_function[k_dp64]()
     ctx.synchronize()
-    var hi=ctx.enqueue_create_host_buffer[DType.int32](max(1,nl))
-    var hm=ctx.enqueue_create_host_buffer[DType.int32](max(8,n*8))
-    var back=ctx.enqueue_create_host_buffer[DType.int32](max(1,n))
-    # Load the compiled GPU modules before timing, using no input cases.
-    var warm=ctx.enqueue_create_buffer[DType.int32](8)
-    ctx.enqueue_function[masks](warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
-    if mode=="rolling":
-        ctx.enqueue_function[rolling](warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
-        ctx.enqueue_function[pipeline](warm,warm,warm,warm,warm,Int32(0),Int32(0),grid_dim=1,block_dim=256)
-        ctx.enqueue_function[small_lcs](warm,warm,warm,warm,warm,Int32(0),Int32(0),grid_dim=1,block_dim=256)
-    elif mode=="band":
-        ctx.enqueue_function[band_lcs](warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
-    elif mode=="pipeline":
-        ctx.enqueue_function[pipeline](warm,warm,warm,warm,warm,Int32(0),Int32(0),grid_dim=1,block_dim=256)
-        ctx.enqueue_function[small_lcs](warm,warm,warm,warm,warm,Int32(0),Int32(0),grid_dim=1,block_dim=256)
-    else:
-        ctx.enqueue_function[lcs](warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
+    # Host buffers, and the parsed ids in the upload buffer: not timed.
+    var h_ids=ctx.enqueue_create_host_buffer[DType.int32](max(32,words*32))
+    var h_owner=ctx.enqueue_create_host_buffer[DType.int32](max(1,words))
+    var h_meta=ctx.enqueue_create_host_buffer[DType.int32](max(8,n*8))
+    var h_keep=ctx.enqueue_create_host_buffer[DType.int32](max(1,words))
+    var h_base=ctx.enqueue_create_host_buffer[DType.int32](max(1,blocks))
+    var h_meta3=ctx.enqueue_create_host_buffer[DType.int32](max(8,n*8))
+    var h_pm=ctx.enqueue_create_host_buffer[DType.int32](max(1,n))
+    var h_result=ctx.enqueue_create_host_buffer[DType.int32](max(1,n))
     ctx.synchronize()
-    var t0=perf_counter_ns()
-    var di=ctx.enqueue_create_buffer[DType.int32](max(1,nl))
-    var dm=ctx.enqueue_create_buffer[DType.int32](max(8,n*8))
-    var keys=ctx.enqueue_create_buffer[DType.int32](max(1,ns))
-    var bits=ctx.enqueue_create_buffer[DType.int32](max(1,ns))
+    var s0=now()
+    external_call["lcs_stage",NoneType](h,h_ids.unsafe_ptr())
+    var stage=now()-s0
+    # Load the compiled GPU modules before the timer, with no input cases.
+    var warm=ctx.enqueue_create_buffer[DType.int32](64)
+    ctx.enqueue_function[k_trim](warm,warm,warm,Int32(0),grid_dim=1,block_dim=1024)
+    ctx.enqueue_function[k_insert](warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=1024)
+    ctx.enqueue_function[k_keep](warm,warm,warm,warm,warm,Int32(0),Int32(0),Int32(0),grid_dim=1,block_dim=1024)
+    ctx.enqueue_function[k_pack](warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=1024)
+    ctx.enqueue_function[k_trim2](warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=1024)
+    ctx.enqueue_function[k_eq1](warm,warm,warm,warm,warm,warm,Int32(0),Int32(0),grid_dim=1,block_dim=256)
+    ctx.enqueue_function[k_eqw](warm,warm,warm,warm,warm,Int32(0),Int32(1),grid_dim=1,block_dim=256)
+    ctx.enqueue_function[k_dp1](warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
+    ctx.enqueue_function[k_dp2](warm,warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
+    ctx.enqueue_function[k_dp4](warm,warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
+    ctx.enqueue_function[k_dp8](warm,warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
+    ctx.enqueue_function[k_dp16](warm,warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
+    ctx.enqueue_function[k_dp32](warm,warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
+    ctx.enqueue_function[k_dp64](warm,warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
+    ctx.enqueue_memset(warm,Int32(0))
+    ctx.synchronize()
+
+    var alloc=Float64(0)
+    var upload=Float64(0)
+    var download=Float64(0)
+    var trace=String(getenv("LCS_TRACE","0"))=="1"
+    var t0=now()
+    var tl=t0
+    var ids=ctx.enqueue_create_buffer[DType.int32](max(32,words*32))
+    var owner=ctx.enqueue_create_buffer[DType.int32](max(1,words))
+    var meta=ctx.enqueue_create_buffer[DType.int32](max(8,n*8))
+    var tab=ctx.enqueue_create_buffer[DType.int32](max(2,slots*2))
+    var keep=ctx.enqueue_create_buffer[DType.int32](max(1,words))
+    var base=ctx.enqueue_create_buffer[DType.int32](max(1,blocks))
+    var cid=ctx.enqueue_create_buffer[DType.int32](max(32,words*32))
+    var meta3=ctx.enqueue_create_buffer[DType.int32](max(8,n*8))
+    var pm=ctx.enqueue_create_buffer[DType.int32](max(1,n))
     var result=ctx.enqueue_create_buffer[DType.int32](max(1,n))
     ctx.synchronize()
-    var t1=perf_counter_ns()
-    for i in range(nl):
-        hi.unsafe_ptr()[i]=ip[i]
-    for i in range(n*8):
-        hm.unsafe_ptr()[i]=mp[i]
-    ctx.enqueue_copy(dst_buf=di,src_buf=hi)
-    ctx.enqueue_copy(dst_buf=dm,src_buf=hm)
+    var t=now()
+    alloc+=t-t0
+    mark(ctx,trace,"alloc",tl)
+    external_call["lcs_plan1",NoneType](h,h_owner.unsafe_ptr(),h_meta.unsafe_ptr())
+    mark(ctx,trace,"plan1",tl)
+    ctx.enqueue_copy(dst_buf=ids,src_buf=h_ids)
+    mark(ctx,trace,"up ids",tl)
+    ctx.enqueue_copy(dst_buf=owner,src_buf=h_owner)
+    mark(ctx,trace,"up owner",tl)
+    ctx.enqueue_copy(dst_buf=meta,src_buf=h_meta)
+    mark(ctx,trace,"up meta",tl)
     ctx.synchronize()
-    var t2=perf_counter_ns()
-    ctx.enqueue_function[masks](di,dm,keys,bits,Int32(n),grid_dim=(n+7)//8,block_dim=256)
-    if mode=="rolling":
-        ctx.enqueue_function[rolling](di,dm,keys,bits,result,Int32(n),grid_dim=(n+7)//8,block_dim=256)
-        ctx.enqueue_function[small_lcs](di,dm,keys,bits,result,Int32(n),Int32(1),grid_dim=(n+7)//8,block_dim=256)
-        ctx.enqueue_function[pipeline](di,dm,keys,bits,result,Int32(n),Int32(1),grid_dim=n,block_dim=256)
-    elif mode=="band":
-        ctx.enqueue_function[band_lcs](di,dm,keys,bits,result,Int32(n),grid_dim=(n+7)//8,block_dim=256)
-    elif mode=="pipeline":
-        ctx.enqueue_function[small_lcs](di,dm,keys,bits,result,Int32(n),Int32(0),grid_dim=(n+7)//8,block_dim=256)
-        ctx.enqueue_function[pipeline](di,dm,keys,bits,result,Int32(n),Int32(0),grid_dim=n,block_dim=256)
-    else:
-        ctx.enqueue_function[lcs](di,dm,keys,bits,result,Int32(n),grid_dim=(n+7)//8,block_dim=256)
+    upload+=now()-t
+    var rb=(rwords+31)//32
+    var cb=(words-rwords+31)//32
+    ctx.enqueue_memset(tab,Int32(0))
+    mark(ctx,trace,"memset",tl)
+    ctx.enqueue_function[k_trim](ids,owner,meta,Int32(rwords),grid_dim=max(1,rb),block_dim=1024)
+    mark(ctx,trace,"k_trim",tl)
+    ctx.enqueue_function[k_insert](ids,owner,meta,tab,Int32(rwords),grid_dim=max(1,rb),block_dim=1024)
+    mark(ctx,trace,"k_insert",tl)
+    ctx.enqueue_function[k_keep](ids,owner,meta,tab,keep,Int32(rwords),Int32(words),Int32(1),grid_dim=max(1,cb),block_dim=1024)
+    mark(ctx,trace,"k_keep cols",tl)
+    ctx.enqueue_function[k_keep](ids,owner,meta,tab,keep,Int32(0),Int32(rwords),Int32(0),grid_dim=max(1,rb),block_dim=1024)
+    mark(ctx,trace,"k_keep rows",tl)
     ctx.synchronize()
-    var t3=perf_counter_ns()
-    ctx.enqueue_copy(dst_buf=back,src_buf=result)
+    t=now()
+    ctx.enqueue_copy(dst_buf=h_keep,src_buf=keep)
+    mark(ctx,trace,"down keep",tl)
     ctx.synchronize()
-    var t4=perf_counter_ns()
-    external_call["lcs_emit",NoneType](h,back.unsafe_ptr())
+    download+=now()-t
+    var ecols=external_call["lcs_plan2",Int](h,h_keep.unsafe_ptr(),h_base.unsafe_ptr(),h_meta3.unsafe_ptr(),h_pm.unsafe_ptr())
+    mark(ctx,trace,"plan2",tl)
+    t=now()
+    var e=ctx.enqueue_create_buffer[DType.int32](max(32,ecols*32))
+    mark(ctx,trace,"alloc e",tl)
+    ctx.synchronize()
+    alloc+=now()-t
+    t=now()
+    ctx.enqueue_copy(dst_buf=base,src_buf=h_base)
+    ctx.enqueue_copy(dst_buf=meta3,src_buf=h_meta3)
+    ctx.enqueue_copy(dst_buf=pm,src_buf=h_pm)
+    mark(ctx,trace,"up plan2",tl)
+    ctx.synchronize()
+    upload+=now()-t
+    ctx.enqueue_function[k_pack](ids,keep,base,cid,Int32(words),grid_dim=max(1,blocks),block_dim=1024)
+    mark(ctx,trace,"k_pack",tl)
+    ctx.enqueue_function[k_trim2](cid,owner,meta,meta3,Int32(rwords),grid_dim=max(1,rb),block_dim=1024)
+    mark(ctx,trace,"k_trim2",tl)
+    ctx.enqueue_function[k_eq1](cid,owner,meta,meta3,e,pm,Int32(rwords),Int32(words),grid_dim=max(1,(words-rwords+7)//8),block_dim=256)
+    mark(ctx,trace,"k_eq1",tl)
+    ctx.enqueue_function[k_dp1](meta,meta3,e,pm,result,Int32(n),grid_dim=max(1,(n+7)//8),block_dim=256)
+    mark(ctx,trace,"k_dp1",tl)
+    ctx.synchronize()
+    t=now()
+    ctx.enqueue_copy(dst_buf=h_result,src_buf=result)
+    ctx.synchronize()
+    download+=now()-t
+    var wide=0
+    while True:
+        var fail=external_call["lcs_wide_plan",Int32](h,h_result.unsafe_ptr())
+        if fail==0:
+            break
+        wide+=Int(fail)
+        for k in range(1,7):
+            var nc=external_call["lcs_wide_size",Int](h,Int32(k),Int32(0))
+            if nc==0:
+                continue
+            var nt=external_call["lcs_wide_size",Int](h,Int32(k),Int32(1))
+            var wcols=external_call["lcs_wide_size",Int](h,Int32(k),Int32(2))
+            var R=1<<k
+            t=now()
+            var h_list=ctx.enqueue_create_host_buffer[DType.int32](nc)
+            var h_tasks=ctx.enqueue_create_host_buffer[DType.int32](max(2,nt*2))
+            var list=ctx.enqueue_create_buffer[DType.int32](nc)
+            var tasks=ctx.enqueue_create_buffer[DType.int32](max(2,nt*2))
+            var ew=ctx.enqueue_create_buffer[DType.int32](max(32,wcols*32*R))
+            ctx.synchronize()
+            alloc+=now()-t
+            t=now()
+            external_call["lcs_wide_fill",NoneType](h,Int32(k),h_list.unsafe_ptr(),h_tasks.unsafe_ptr(),h_pm.unsafe_ptr())
+            ctx.enqueue_copy(dst_buf=list,src_buf=h_list)
+            ctx.enqueue_copy(dst_buf=tasks,src_buf=h_tasks)
+            ctx.enqueue_copy(dst_buf=pm,src_buf=h_pm)
+            ctx.synchronize()
+            upload+=now()-t
+            ctx.enqueue_function[k_eqw](cid,meta3,ew,pm,tasks,Int32(nt),Int32(R),grid_dim=max(1,(nt*R+7)//8),block_dim=256)
+            var grid=(nc+7)//8
+            if k==1:
+                ctx.enqueue_function[k_dp2](meta,meta3,ew,pm,result,list,Int32(nc),grid_dim=grid,block_dim=256)
+            elif k==2:
+                ctx.enqueue_function[k_dp4](meta,meta3,ew,pm,result,list,Int32(nc),grid_dim=grid,block_dim=256)
+            elif k==3:
+                ctx.enqueue_function[k_dp8](meta,meta3,ew,pm,result,list,Int32(nc),grid_dim=grid,block_dim=256)
+            elif k==4:
+                ctx.enqueue_function[k_dp16](meta,meta3,ew,pm,result,list,Int32(nc),grid_dim=grid,block_dim=256)
+            elif k==5:
+                ctx.enqueue_function[k_dp32](meta,meta3,ew,pm,result,list,Int32(nc),grid_dim=grid,block_dim=256)
+            else:
+                ctx.enqueue_function[k_dp64](meta,meta3,ew,pm,result,list,Int32(nc),grid_dim=grid,block_dim=256)
+            ctx.synchronize()
+        t=now()
+        ctx.enqueue_copy(dst_buf=h_result,src_buf=result)
+        ctx.synchronize()
+        download+=now()-t
+    mark(ctx,trace,"wide",tl)
+    var total=now()-t0
+    external_call["lcs_emit",NoneType](h,h_result.unsafe_ptr())
     var err=open("/dev/stderr","w")
-    err.write("ms ",Float64(t4-t0)/1e6," alloc ",Float64(t1-t0)/1e6," upload ",Float64(t2-t1)/1e6," kernel ",Float64(t3-t2)/1e6," download ",Float64(t4-t3)/1e6,"\n")
-    err.write("gpu_cases ",n," of ",n,"\n")
+    err.write("ms ",total," alloc ",alloc," upload ",upload," kernel ",total-alloc-upload-download," download ",download,"\n")
+    err.write("stage_ms ",stage," wide_runs ",wide," eq_columns ",ecols,"\n")
     err.close()
-    external_call["lcs_release",NoneType](h)
