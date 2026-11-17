@@ -1,0 +1,7 @@
+bun-edit/def	2.452031	8	band
+bun-edit/min	2.514834	8	band
+bun-port/def	3.419332	16	hybrid
+bun-port/min	4.091511	16	hybrid
+git-log/def	28.233234	32	band
+git-log/min	27.963537	32	band
+fuzz/all	310.519958	32	band
