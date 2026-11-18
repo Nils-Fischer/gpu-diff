@@ -16,6 +16,9 @@ from max.gpu import block_idx, thread_idx, lane_id
 from max.gpu.primitives import warp
 from max.gpu.primitives.warp import vote
 from max.gpu.host import DeviceContext
+from max.gpu.sync import barrier
+from max.gpu.memory import AddressSpace
+from std.memory import stack_allocation
 comptime P = UnsafePointer[Int32, MutAnyOrigin]
 comptime HP = UnsafePointer[UInt8, MutUntrackedOrigin]
 comptime BIG = 1 << 28
@@ -23,11 +26,8 @@ comptime NOBAND = 1 << 30
 
 @always_inline
 def amin(p: P, val: Int32):
-    var cur=p[0]
-    while val<cur:
-        if Atomic.compare_exchange(p,cur,val):
-            break
-        cur=Atomic.load(p)
+    if val<p[0]:
+        _=Atomic.min(p,val)
 
 # (prefix, suffix) of the first trim.
 @always_inline
@@ -120,7 +120,7 @@ def k_insert(ids: P, owner: P, meta: P, tab: P, rwords: Int32):
 
 # side 1: a column line stays if its id is in the table; it marks the id.
 # side 0: a row line stays if its id has a mark.
-def k_keep(ids: P, owner: P, meta: P, tab: P, keep: P, first: Int32, last: Int32, side: Int32):
+def k_keep(ids: P, owner: P, meta: P, tab: P, keep: P, first: Int32, last: Int32, side: Int32, all: Int32):
     var word=Int(first)+Int(block_idx.x)*32+Int(thread_idx.x)//32
     if word>=Int(last):
         return
@@ -130,7 +130,9 @@ def k_keep(ids: P, owner: P, meta: P, tab: P, keep: P, first: Int32, last: Int32
     var t=trim1(meta,c)
     var k=word*32+Int(lane_id())-base
     var stay=False
-    if k>=Int(t[0]) and k<size-Int(t[1]):
+    if all!=0:
+        stay=k<size
+    elif k>=Int(t[0]) and k<size-Int(t[1]):
         var key=ids[base+k]
         var off=Int(meta[c*8+6])
         var cap=Int(meta[c*8+7])
@@ -153,6 +155,81 @@ def k_keep(ids: P, owner: P, meta: P, tab: P, keep: P, first: Int32, last: Int32
     var mask=vote[DType.uint32](stay)
     if Int(lane_id())==0:
         keep[word]=Int32(mask)
+
+# The second plan, on the GPU. Ranks of the kept lines: a count per
+# 1024-line block, an exclusive scan of the counts (base has blocks+1 entries),
+# then the packed place of each side.
+def k_bcount(keep: P, base: P, words: Int32, blocks: Int32):
+    var blk=Int(block_idx.x)*32+Int(thread_idx.x)//32
+    if blk>=Int(blocks):
+        return
+    var w=blk*32+Int(lane_id())
+    var x=warp.sum(Int32(pop_count(UInt32(keep[w]))) if w<Int(words) else Int32(0))
+    if Int(lane_id())==0:
+        base[blk]=x
+
+def k_scan(base: P, blocks: Int32):
+    var t=Int(thread_idx.x)
+    var nb=Int(blocks)
+    var per=(nb+1023)//1024
+    var lo=min(nb,t*per)
+    var hi=min(nb,lo+per)
+    var s=Int32(0)
+    for i in range(lo,hi):
+        s+=base[i]
+    var sh=stack_allocation[1024,Int32,address_space=AddressSpace.SHARED]()
+    sh[t]=s
+    barrier()
+    var off=1
+    while off<1024:
+        var x=sh[t-off] if t>=off else Int32(0)
+        barrier()
+        sh[t]+=x
+        barrier()
+        off*=2
+    var run=sh[t]-s
+    for i in range(lo,hi):
+        var x=base[i]
+        base[i]=run
+        run+=x
+    if t==1023:
+        base[nb]=sh[1023]
+
+@always_inline
+def rank_at(keep: P, base: P, w: Int, lane: Int) -> Int:
+    var b=w>>5
+    var x=Int32(pop_count(UInt32(keep[b*32+lane]))) if lane<(w&31) else Int32(0)
+    return Int(base[b])+Int(warp.sum(x))
+
+# meta3: row start, rows, column start, columns, prefix, suffix (after the drop).
+# pm: the first Eq column of the case. scal[0]: the number of Eq columns.
+def k_meta3(keep: P, base: P, meta: P, meta3: P, pm: P, scal: P, count: Int32, rwords: Int32, words: Int32, noreduce: Int32):
+    var c=Int(block_idx.x)*8+Int(thread_idx.x)//32
+    if c>=Int(count):
+        return
+    var lane=Int(lane_id())
+    var rw=Int(meta[c*8])>>5
+    var cw=Int(meta[c*8+2])>>5
+    var r0=rank_at(keep,base,rw,lane)
+    var r1=rank_at(keep,base,rw+((Int(meta[c*8+1])+31)>>5),lane)
+    var c0=rank_at(keep,base,cw,lane)
+    var c1=rank_at(keep,base,cw+((Int(meta[c*8+3])+31)>>5),lane)
+    var rc=rank_at(keep,base,Int(rwords),lane)
+    if lane==0:
+        var q=meta3+c*8
+        q[0]=Int32(r0)
+        q[1]=Int32(r1-r0)
+        q[2]=Int32(c0)
+        q[3]=Int32(c1-c0)
+        q[4]=0 if noreduce!=0 else Int32(min(r1-r0,c1-c0))
+        q[5]=q[4]
+        q[6]=0
+        q[7]=0
+        pm[c]=Int32(c0-rc)
+    if c==Int(count)-1:
+        var total=rank_at(keep,base,Int(words),lane)
+        if lane==0:
+            scal[0]=Int32(total-rc)
 
 # Pack the lines that stay. blockbase holds the rank of each 1024-line block.
 def k_pack(ids: P, keep: P, blockbase: P, cid: P, words: Int32):
@@ -211,16 +288,15 @@ def eq_build(cid: P, meta3: P, e: P, pm: P, c: Int, c0: Int, r: Int, R: Int):
     var bbase=Int(g[2])
     var x=r*32+Int(lane_id())
     var row=Int(pm[c])
-    var keys=SIMD[DType.int32,32](0)
-    comptime for k in range(32):
-        if c0+k<m:
-            keys[k]=cid[bbase+c0+k]
+    var lane=Int(lane_id())
+    var colkey=cid[bbase+c0+lane] if c0+lane<m else Int32(0)
     var mine=SIMD[DType.int32,32](0)
     var cur=-1
     for k in range(32):
         var col=c0+k
         if col>=m:
             break
+        var key=warp.shuffle_idx(colkey,UInt32(k))
         var lo=max(0,col-lim)>>5
         var w=lo+((x-lo)&(32*R-1))
         if w*32<n:
@@ -228,7 +304,6 @@ def eq_build(cid: P, meta3: P, e: P, pm: P, c: Int, c0: Int, r: Int, R: Int):
                 comptime for b in range(32):
                     mine[b]=cid[abase+w*32+b] if w*32+b<n else Int32(0)
                 cur=w
-            var key=keys[k]
             var eq=UInt32(0)
             comptime for b in range(32):
                 eq|=(UInt32(1)<<UInt32(b)) if mine[b]==key else UInt32(0)
@@ -254,12 +329,44 @@ def zeros(v: UInt32, valid: Int) -> Int32:
     var mask=~UInt32(0) if k==32 else (UInt32(1)<<UInt32(k))-1
     return Int32(pop_count(~v&mask))
 
+# The window words and the Eq words of the batch at t0. A lane slides a word
+# when it leaves the window (at most once a batch); slide marks this. The
+# gate mask says in which steps the carry counts: the lowest word of the
+# window takes no carry, as the lane below then holds its top word.
+@always_inline
+def plan[R: Int, B: Int](e: P, row: Int, lim: Int, m: Int, nw: Int, lane: Int, t0: Int,
+        w: SIMD[DType.int32,R], mut wn: SIMD[DType.int32,R], mut slide: SIMD[DType.uint32,R],
+        mut gate: SIMD[DType.uint32,R], mut q: SIMD[DType.uint32,R*B]):
+    comptime for r in range(R):
+        var wr=Int(w[r])
+        var c0=t0-wr
+        slide[r]=0
+        if c0>=lim+32*(wr+1):
+            slide[r]=1
+            wr+=32*R
+            c0-=32*R
+        wn[r]=Int32(wr)
+        var cs=0 if wr<32*R else lim+32*(wr-32*R+1)
+        var ce=min(lim+32*(wr+1)-1,m-1)
+        var klo=max(0,cs-c0)
+        var khi=min(B,ce+1-c0)
+        var kg=min(khi,lim+32*wr-c0)
+        var am=UInt32(0)
+        var gm=UInt32(0)
+        if khi>klo and wr<nw:
+            am=(~UInt32(0)>>UInt32(32-(khi-klo)))<<UInt32(klo)
+            if wr>0 and kg>klo:
+                gm=(~UInt32(0)>>UInt32(32-(kg-klo)))<<UInt32(klo)
+        gate[r]=gm
+        var base=(row+c0)*32*R+r*32+lane
+        comptime for k in range(B):
+            q[r*B+k]=UInt32(e[base+k*32*R]) if ((am>>UInt32(k))&1)!=0 else UInt32(0)
+
 # Word w runs column c at time c+w. It gets the carry of word w-1, which the
 # lane below made one step earlier. A lane holds the words w = x mod 32*R that
 # are in the window; when a word leaves the window, the lane saves its zero
-# count and starts the word 32*R higher. B steps make one batch.
-# The lowest word of the window takes no carry: the lane below then holds the
-# top word of the window. The gate mask says in which steps the carry counts.
+# count and starts the word 32*R higher. B steps make one batch. The loads of
+# the next batch are in flight while this batch computes.
 @always_inline
 def dp[R: Int, B: Int](meta: P, meta3: P, e: P, pm: P, result: P, c: Int):
     var lane=Int(lane_id())
@@ -282,39 +389,26 @@ def dp[R: Int, B: Int](meta: P, meta3: P, e: P, pm: P, result: P, c: Int):
     var w=SIMD[DType.int32,R](0)
     var v=SIMD[DType.uint32,R](~UInt32(0))
     var cout=SIMD[DType.uint32,R](0)
-    var gate=SIMD[DType.uint32,R](0)
     comptime for r in range(R):
         w[r]=Int32(r*32+lane)
     var acc=Int32(0)
     var total=m+min(nw-1,(max(0,m-1-lim)>>5)+32*R-1)
     var src=UInt32((lane+31)&31)
+    var wn=w
+    var slide=SIMD[DType.uint32,R](0)
+    var gn=SIMD[DType.uint32,R](0)
+    var qn=SIMD[DType.uint32,R*B](0)
+    plan[R,B](e,row,lim,m,nw,lane,0,w,wn,slide,gn,qn)
     for t0 in range(0,total,B):
-        var q=SIMD[DType.uint32,R*B](0)
         comptime for r in range(R):
-            var wr=Int(w[r])
-            var c0=t0-wr
-            if c0>=lim+32*(wr+1):
-                acc+=zeros(v[r],n-32*wr)
+            if slide[r]!=0:
+                acc+=zeros(v[r],n-32*Int(w[r]))
                 v[r]=~UInt32(0)
-                wr+=32*R
-                c0-=32*R
-                w[r]=Int32(wr)
-            var cs=0 if wr<32*R else lim+32*(wr-32*R+1)
-            var ce=min(lim+32*(wr+1)-1,m-1)
-            var klo=max(0,cs-c0)
-            var khi=min(B,ce+1-c0)
-            var kg=min(khi,lim+32*wr-c0)
-            var am=UInt32(0)
-            var gm=UInt32(0)
-            if khi>klo and wr<nw:
-                am=(~UInt32(0)>>UInt32(32-(khi-klo)))<<UInt32(klo)
-                if wr>0 and kg>klo:
-                    gm=(~UInt32(0)>>UInt32(32-(kg-klo)))<<UInt32(klo)
-            gate[r]=gm
-            var base=(row+c0)*32*R+r*32+lane
-            comptime for k in range(B):
-                if ((am>>UInt32(k))&1)!=0:
-                    q[r*B+k]=UInt32(e[base+k*32*R])
+        w=wn
+        var gate=gn
+        var q=qn
+        if t0+B<total:
+            plan[R,B](e,row,lim,m,nw,lane,t0+B,w,wn,slide,gn,qn)
         comptime for k in range(B):
             var sh=SIMD[DType.uint32,R](0)
             comptime for r in range(R):
@@ -394,6 +488,9 @@ def main() raises:
     _=ctx.compile_function[k_insert]()
     _=ctx.compile_function[k_keep]()
     _=ctx.compile_function[k_pack]()
+    _=ctx.compile_function[k_bcount]()
+    _=ctx.compile_function[k_scan]()
+    _=ctx.compile_function[k_meta3]()
     _=ctx.compile_function[k_trim2]()
     _=ctx.compile_function[k_eq1]()
     _=ctx.compile_function[k_eqw]()
@@ -406,14 +503,27 @@ def main() raises:
     _=ctx.compile_function[k_dp64]()
     ctx.synchronize()
     # Host buffers, and the parsed ids in the upload buffer: not timed.
-    var h_ids=ctx.enqueue_create_host_buffer[DType.int32](max(32,words*32))
-    var h_owner=ctx.enqueue_create_host_buffer[DType.int32](max(1,words))
-    var h_meta=ctx.enqueue_create_host_buffer[DType.int32](max(8,n*8))
-    var h_keep=ctx.enqueue_create_host_buffer[DType.int32](max(1,words))
-    var h_base=ctx.enqueue_create_host_buffer[DType.int32](max(1,blocks))
-    var h_meta3=ctx.enqueue_create_host_buffer[DType.int32](max(8,n*8))
-    var h_pm=ctx.enqueue_create_host_buffer[DType.int32](max(1,n))
-    var h_result=ctx.enqueue_create_host_buffer[DType.int32](max(1,n))
+    # One upload region (ids, owner, meta) and one for the second plan
+    # (base, meta3, pm): one copy each. The device arena has the same order.
+    var o_owner=max(32,words*32)
+    var o_meta=o_owner+max(1,words)
+    var up1=o_meta+max(8,n*8)
+    # Second region (base, meta3, pm, result, scal): made on the GPU.
+    var o_meta3=blocks+1
+    var o_pm=o_meta3+max(8,n*8)
+    var o_res=o_pm+max(1,n)
+    var o_scal=o_res+max(1,n)
+    var up2=o_scal+8
+    var h_up1=ctx.enqueue_create_host_buffer[DType.int32](up1)
+    var h_up2=ctx.enqueue_create_host_buffer[DType.int32](up2)
+    var h_ids=h_up1.create_sub_buffer[DType.int32](0,o_owner)
+    var h_owner=h_up1.create_sub_buffer[DType.int32](o_owner,o_meta-o_owner)
+    var h_meta=h_up1.create_sub_buffer[DType.int32](o_meta,up1-o_meta)
+    var h_meta3=h_up2.create_sub_buffer[DType.int32](o_meta3,o_pm-o_meta3)
+    var h_pm=h_up2.create_sub_buffer[DType.int32](o_pm,o_res-o_pm)
+    var h_result=h_up2.create_sub_buffer[DType.int32](o_res,o_scal-o_res)
+    var h_scal=h_up2.create_sub_buffer[DType.int32](o_scal,8)
+    var h_back=h_up2.create_sub_buffer[DType.int32](o_meta3,o_scal-o_meta3)
     ctx.synchronize()
     var s0=now()
     external_call["lcs_stage",NoneType](h,h_ids.unsafe_ptr())
@@ -422,8 +532,11 @@ def main() raises:
     var warm=ctx.enqueue_create_buffer[DType.int32](64)
     ctx.enqueue_function[k_trim](warm,warm,warm,Int32(0),grid_dim=1,block_dim=1024)
     ctx.enqueue_function[k_insert](warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=1024)
-    ctx.enqueue_function[k_keep](warm,warm,warm,warm,warm,Int32(0),Int32(0),Int32(0),grid_dim=1,block_dim=1024)
+    ctx.enqueue_function[k_keep](warm,warm,warm,warm,warm,Int32(0),Int32(0),Int32(0),Int32(0),grid_dim=1,block_dim=1024)
     ctx.enqueue_function[k_pack](warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=1024)
+    ctx.enqueue_function[k_bcount](warm,warm,Int32(0),Int32(0),grid_dim=1,block_dim=1024)
+    ctx.enqueue_function[k_scan](warm,Int32(0),grid_dim=1,block_dim=1024)
+    ctx.enqueue_function[k_meta3](warm,warm,warm,warm,warm,warm,Int32(0),Int32(0),Int32(0),Int32(0),grid_dim=1,block_dim=256)
     ctx.enqueue_function[k_trim2](warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=1024)
     ctx.enqueue_function[k_eq1](warm,warm,warm,warm,warm,warm,Int32(0),Int32(0),grid_dim=1,block_dim=256)
     ctx.enqueue_function[k_eqw](warm,warm,warm,warm,warm,Int32(0),Int32(1),grid_dim=1,block_dim=256)
@@ -436,35 +549,47 @@ def main() raises:
     ctx.enqueue_function[k_dp64](warm,warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
     ctx.enqueue_memset(warm,Int32(0))
     ctx.synchronize()
+    # The idle PCIe link runs at gen 1. One untimed copy through separate
+    # buffers brings it to full speed, as in a busy diff server.
+    var wh=ctx.enqueue_create_host_buffer[DType.int32](8<<20)
+    var wd=ctx.enqueue_create_buffer[DType.int32](8<<20)
+    ctx.enqueue_copy(dst_buf=wd,src_buf=wh)
+    ctx.enqueue_copy(dst_buf=wh,src_buf=wd)
+    ctx.synchronize()
 
     var alloc=Float64(0)
     var upload=Float64(0)
     var download=Float64(0)
     var trace=String(getenv("LCS_TRACE","0"))=="1"
+    var noreduce=external_call["lcs_noreduce",Int32]()
     var t0=now()
     var tl=t0
-    var ids=ctx.enqueue_create_buffer[DType.int32](max(32,words*32))
-    var owner=ctx.enqueue_create_buffer[DType.int32](max(1,words))
-    var meta=ctx.enqueue_create_buffer[DType.int32](max(8,n*8))
-    var tab=ctx.enqueue_create_buffer[DType.int32](max(2,slots*2))
-    var keep=ctx.enqueue_create_buffer[DType.int32](max(1,words))
-    var base=ctx.enqueue_create_buffer[DType.int32](max(1,blocks))
-    var cid=ctx.enqueue_create_buffer[DType.int32](max(32,words*32))
-    var meta3=ctx.enqueue_create_buffer[DType.int32](max(8,n*8))
-    var pm=ctx.enqueue_create_buffer[DType.int32](max(1,n))
-    var result=ctx.enqueue_create_buffer[DType.int32](max(1,n))
+    var o_tab=up1+up2
+    var o_keep=o_tab+max(2,slots*2)
+    var o_cid=o_keep+max(1,words)
+    var o_end=o_cid+max(32,words*32)
+    var arena=ctx.enqueue_create_buffer[DType.int32](o_end)
+    var d_up1=arena.create_sub_buffer[DType.int32](0,up1)
+    var d_back=arena.create_sub_buffer[DType.int32](up1+o_meta3,o_scal-o_meta3)
+    var scal=arena.create_sub_buffer[DType.int32](up1+o_scal,8)
+    var ids=arena.create_sub_buffer[DType.int32](0,o_owner)
+    var owner=arena.create_sub_buffer[DType.int32](o_owner,o_meta-o_owner)
+    var meta=arena.create_sub_buffer[DType.int32](o_meta,up1-o_meta)
+    var base=arena.create_sub_buffer[DType.int32](up1,o_meta3)
+    var meta3=arena.create_sub_buffer[DType.int32](up1+o_meta3,o_pm-o_meta3)
+    var pm=arena.create_sub_buffer[DType.int32](up1+o_pm,o_res-o_pm)
+    var tab=arena.create_sub_buffer[DType.int32](o_tab,o_keep-o_tab)
+    var keep=arena.create_sub_buffer[DType.int32](o_keep,o_cid-o_keep)
+    var cid=arena.create_sub_buffer[DType.int32](o_cid,o_end-o_cid)
+    var result=arena.create_sub_buffer[DType.int32](up1+o_res,o_scal-o_res)
     ctx.synchronize()
     var t=now()
     alloc+=t-t0
     mark(ctx,trace,"alloc",tl)
     external_call["lcs_plan1",NoneType](h,h_owner.unsafe_ptr(),h_meta.unsafe_ptr())
     mark(ctx,trace,"plan1",tl)
-    ctx.enqueue_copy(dst_buf=ids,src_buf=h_ids)
-    mark(ctx,trace,"up ids",tl)
-    ctx.enqueue_copy(dst_buf=owner,src_buf=h_owner)
-    mark(ctx,trace,"up owner",tl)
-    ctx.enqueue_copy(dst_buf=meta,src_buf=h_meta)
-    mark(ctx,trace,"up meta",tl)
+    ctx.enqueue_copy(dst_buf=d_up1,src_buf=h_up1)
+    mark(ctx,trace,"up1",tl)
     ctx.synchronize()
     upload+=now()-t
     var rb=(rwords+31)//32
@@ -475,30 +600,26 @@ def main() raises:
     mark(ctx,trace,"k_trim",tl)
     ctx.enqueue_function[k_insert](ids,owner,meta,tab,Int32(rwords),grid_dim=max(1,rb),block_dim=1024)
     mark(ctx,trace,"k_insert",tl)
-    ctx.enqueue_function[k_keep](ids,owner,meta,tab,keep,Int32(rwords),Int32(words),Int32(1),grid_dim=max(1,cb),block_dim=1024)
+    ctx.enqueue_function[k_keep](ids,owner,meta,tab,keep,Int32(rwords),Int32(words),Int32(1),noreduce,grid_dim=max(1,cb),block_dim=1024)
     mark(ctx,trace,"k_keep cols",tl)
-    ctx.enqueue_function[k_keep](ids,owner,meta,tab,keep,Int32(0),Int32(rwords),Int32(0),grid_dim=max(1,rb),block_dim=1024)
+    ctx.enqueue_function[k_keep](ids,owner,meta,tab,keep,Int32(0),Int32(rwords),Int32(0),noreduce,grid_dim=max(1,rb),block_dim=1024)
     mark(ctx,trace,"k_keep rows",tl)
+    ctx.enqueue_function[k_bcount](keep,base,Int32(words),Int32(blocks),grid_dim=max(1,(blocks+31)//32),block_dim=1024)
+    ctx.enqueue_function[k_scan](base,Int32(blocks),grid_dim=1,block_dim=1024)
+    ctx.enqueue_function[k_meta3](keep,base,meta,meta3,pm,scal,Int32(n),Int32(rwords),Int32(words),noreduce,grid_dim=max(1,(n+7)//8),block_dim=256)
+    mark(ctx,trace,"plan2 gpu",tl)
     ctx.synchronize()
     t=now()
-    ctx.enqueue_copy(dst_buf=h_keep,src_buf=keep)
-    mark(ctx,trace,"down keep",tl)
+    ctx.enqueue_copy(dst_buf=h_scal,src_buf=scal)
     ctx.synchronize()
     download+=now()-t
-    var ecols=external_call["lcs_plan2",Int](h,h_keep.unsafe_ptr(),h_base.unsafe_ptr(),h_meta3.unsafe_ptr(),h_pm.unsafe_ptr())
-    mark(ctx,trace,"plan2",tl)
+    mark(ctx,trace,"down scal",tl)
+    var ecols=Int(h_scal.unsafe_ptr()[0])
     t=now()
     var e=ctx.enqueue_create_buffer[DType.int32](max(32,ecols*32))
     mark(ctx,trace,"alloc e",tl)
     ctx.synchronize()
     alloc+=now()-t
-    t=now()
-    ctx.enqueue_copy(dst_buf=base,src_buf=h_base)
-    ctx.enqueue_copy(dst_buf=meta3,src_buf=h_meta3)
-    ctx.enqueue_copy(dst_buf=pm,src_buf=h_pm)
-    mark(ctx,trace,"up plan2",tl)
-    ctx.synchronize()
-    upload+=now()-t
     ctx.enqueue_function[k_pack](ids,keep,base,cid,Int32(words),grid_dim=max(1,blocks),block_dim=1024)
     mark(ctx,trace,"k_pack",tl)
     ctx.enqueue_function[k_trim2](cid,owner,meta,meta3,Int32(rwords),grid_dim=max(1,rb),block_dim=1024)
@@ -509,12 +630,12 @@ def main() raises:
     mark(ctx,trace,"k_dp1",tl)
     ctx.synchronize()
     t=now()
-    ctx.enqueue_copy(dst_buf=h_result,src_buf=result)
+    ctx.enqueue_copy(dst_buf=h_back,src_buf=d_back)
     ctx.synchronize()
     download+=now()-t
     var wide=0
     while True:
-        var fail=external_call["lcs_wide_plan",Int32](h,h_result.unsafe_ptr())
+        var fail=external_call["lcs_wide_plan_gpu",Int32](h,h_result.unsafe_ptr(),h_meta3.unsafe_ptr())
         if fail==0:
             break
         wide+=Int(fail)
