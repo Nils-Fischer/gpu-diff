@@ -16,11 +16,17 @@ rsh() { # ssh with retries; use only for short commands that are safe to repeat
 }
 
 job() { # name minutes command -> the job's stdout on stdout, its stderr on stderr; returns its exit code
-  local name=$1 min=$2 cmd=$3 id st
+  local name=$1 min=$2 cmd=$3 id
   id=$(ssh -o ConnectTimeout=20 -o BatchMode=yes "$host" "cd $rdir && mkdir -p runs &&
     sbatch --parsable -p class2 -w a06 --exclusive --cpus-per-task=${JOB_CPUS:-1} --gres=gpu:1 -t $min -J $name \
       -o runs/%j.out -e runs/%j.err --wrap '$cmd; echo \$? > runs/\$SLURM_JOB_ID.rc'") || return 1
   echo "job $id" >&2
+  echo "$id" > build/last-job
+  collect "$id"
+}
+
+collect() { # job id -> as job(); for a job whose poller stopped
+  local id=$1 st
   while :; do
     sleep 15
     # Empty while the job runs; the exit code when done; "gone" if Slurm ended it.

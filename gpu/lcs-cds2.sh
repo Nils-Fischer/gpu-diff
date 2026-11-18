@@ -1,31 +1,44 @@
 #!/usr/bin/env bash
 # Compile on cds2 login; run only in Slurm on a06. No local GPU execution.
-# Usage: bash gpu/lcs-cds2.sh prep | trace | "attempt note" [--baseline]
-#   prep: time the C references on 64 CPUs and refresh gpu/lcs-cpu*-a06.tsv.
-#   trace: print the time of each phase of gpu/lcs.mojo.
-#   note: gate and time gpu/lcs.mojo, then add a row to gpu/lcs-log-cds2.tsv.
+# Usage: bash gpu/lcs-cds2.sh prep
+#          time the C references on 64 CPUs; refresh gpu/lcs-cpu*-a06.tsv.
+#        bash gpu/lcs-cds2.sh bench tag=file.mojo ...
+#          build each variant; one job gates and times them all;
+#          results in build/lcs-results/gpu-raw-<tag>.tsv.
+#        bash gpu/lcs-cds2.sh collect jobid tag ...   (fetch a job whose poller stopped)
+#        bash gpu/lcs-cds2.sh log tag "note" [--baseline]   (add a row to gpu/lcs-log-cds2.tsv)
+#        bash gpu/lcs-cds2.sh trace file.mojo   (time of each phase)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . gpu/cds2-lib.sh
 mkdir -p build/lcs-results
+fetch() { for tag in "$@"; do rsync -az "$host:$rdir/build/lcs-results/gpu-raw-$tag.tsv" "$host:$rdir/build/lcs-results/gpu-info-$tag.txt" build/lcs-results/ || true; done; }
+case ${1:?} in
+log) UV_CACHE_DIR=build/uv-cache uv run python gpu/lcs-analyze.py "build/lcs-results/gpu-raw-$2.tsv" "$3" --rev "$2" ${4:-}; exit;;
+collect) id=$2; shift 2; collect "$id" > build/lcs-gpu.out 2> build/lcs-gpu.err || true; tail -3 build/lcs-gpu.out; fetch "$@"; exit;;
+esac
 rsh "mkdir -p $rdir/gpu $rdir/build $rdir/fuzz/vendor"
 rsync -az gpu/lcs*.mojo gpu/lcs*.c gpu/lcs*.h gpu/lcs*.sh "$host:$rdir/gpu/"
 rsync -az fuzz/oracle.c fuzz/xinclude.h "$host:$rdir/fuzz/"
 rsync -az fuzz/vendor/xdiffi.c fuzz/vendor/xdiff.h "$host:$rdir/fuzz/vendor/"
 rsh 'cd gd-mojo && gcc -std=c11 -O2 -I fuzz gpu/lcs-oracle.c -o build/lcs-oracle'
 rsh 'test -z "$(squeue -h -u "$USER")"' || { echo 'Finish the active job first'; exit 1; }
-if [[ ${1:-} == prep ]]; then
+build() { # tag file
+ rsh "cd gd-mojo && gcc -std=c11 -O3 -fPIC -c gpu/lcs-bridge.c -o build/lcs-bridge.o && ~/mojo-smoke/.venv/bin/mojo build --target-accelerator nvidia:sm_75 gpu/$(basename "$2") -Xlinker build/lcs-bridge.o -o build/lcs_$1" > "build/lcs-build-$1.txt" 2>&1 || { tail -30 "build/lcs-build-$1.txt"; exit 1; }
+}
+case $1 in
+prep)
  JOB_CPUS=64 job gd-lcs-cpu 30 'gcc -std=c11 -O3 -march=native -fopenmp gpu/lcs-cpu.c -o build/lcs-cpu && bash gpu/lcs-prep-node.sh' > build/lcs-prep.out 2> build/lcs-prep.err
  rsync -az "$host:$rdir/build/lcs-results/" build/lcs-results/
- for kind in cpu cpu-all default; do command cp "build/lcs-results/$kind.tsv" "gpu/lcs-$kind-a06.tsv"; done
-else
- note=${1:?pass prep, trace or an attempt note}
- rsh 'cd gd-mojo && gcc -std=c11 -O3 -fPIC -c gpu/lcs-bridge.c -o build/lcs-bridge.o && ~/mojo-smoke/.venv/bin/mojo build --target-accelerator nvidia:sm_75 gpu/lcs.mojo -Xlinker build/lcs-bridge.o -o build/lcs_gpu' > build/lcs-build.txt 2>&1
- if [[ $note == trace ]]; then # per-phase times, each phase with its own wait
-  job gd-lcs-trace 10 'test "$SLURM_JOB_NODELIST" = a06 && for c in bun-edit/def bun-port/def git-log/def fuzz/all; do for r in 1 2; do echo "== $c"; LCS_TRACE=1 build/lcs_gpu $HOME/gd-data/$c.cases 2>&1 | grep -v "^[0-9]*$"; done; done' | tee build/lcs-trace.out
-  exit
- fi
- job gd-lcs-gpu 30 'bash gpu/lcs-bench-node.sh build/lcs_gpu' > build/lcs-gpu.out 2> build/lcs-gpu.err
- rsync -az "$host:$rdir/build/lcs-results/gpu-raw.tsv" "$host:$rdir/build/lcs-results/gpu-info.txt" build/lcs-results/
- UV_CACHE_DIR=build/uv-cache uv run python gpu/lcs-analyze.py build/lcs-results/gpu-raw.tsv "$note" ${2:-}
-fi
+ for kind in cpu cpu-all default; do command cp "build/lcs-results/$kind.tsv" "gpu/lcs-$kind-a06.tsv"; done;;
+trace)
+ build trace "$2"
+ rsync -az build/probe "$host:$rdir/build/"
+ job gd-lcs-trace 15 'bash gpu/lcs-trace-node.sh build/lcs_trace' > build/lcs-trace.out 2>&1 || true;;
+bench)
+ shift; tags=(); cmd='test "$SLURM_JOB_NODELIST" = a06'
+ for v in "$@"; do tag=${v%%=*}; build "$tag" "${v#*=}"; tags+=("$tag"); cmd+="; bash gpu/lcs-bench-node.sh build/lcs_$tag $tag"; done
+ job gd-lcs-gpu 30 "$cmd" > build/lcs-gpu.out 2> build/lcs-gpu.err || true
+ grep -E 'PASS|FAIL|differ' build/lcs-gpu.out || true
+ fetch "${tags[@]}";;
+esac
