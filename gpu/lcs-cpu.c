@@ -111,7 +111,12 @@ static int reduced(LcsInput *h,LcsCase *c) {
  free(keys);return length;
 }
 static int plain(LcsInput *h,LcsCase *c){int *v=calloc(c->n+1,sizeof(int));for(int j=0;j<c->m;j++){int prev=0;for(int i=0;i<c->n;i++){int old=v[i+1];v[i+1]=h->ids[c->a+i]==h->ids[c->b+j]?prev+1:(v[i]>old?v[i]:old);prev=old;}}int n=v[c->n];free(v);return n;}
-int main(int argc,char **argv){if(argc<2)return 2;LcsInput *h=lcs_open(argv[1]);int *out=malloc(h->count*sizeof(int));int dense=getenv("LCS_MASK_MODE")&&strcmp(getenv("LCS_MASK_MODE"),"dense")==0;int reduce=getenv("LCS_REDUCE")&&atoi(getenv("LCS_REDUCE"));int band=getenv("LCS_BAND")&&atoi(getenv("LCS_BAND"));int64_t t=lcs_now();
+int main(int argc,char **argv){if(argc<2)return 2;LcsInput *h=lcs_open(argv[1]);int *out=malloc(h->count*sizeof(int));int dense=getenv("LCS_MASK_MODE")&&strcmp(getenv("LCS_MASK_MODE"),"dense")==0;int reduce=getenv("LCS_REDUCE")&&atoi(getenv("LCS_REDUCE"));int band=getenv("LCS_BAND")&&atoi(getenv("LCS_BAND"));
+ // Start the thread pool before the timer, as the GPU side loads its modules and wakes the link.
+ volatile int spin=0;
+ #pragma omp parallel
+ {spin++;}
+ int64_t t=lcs_now();
  #pragma omp parallel for schedule(dynamic,1)
  for(int c=0;c<h->count;c++)out[c]=argc>2?plain(h,h->cases+c):reduce?reduced(h,h->cases+c):solve(h,h->cases+c,dense,band);
  double ms=(lcs_now()-t)/1e6;for(int c=0;c<h->count;c++)printf("%d\n",h->cases[c].n+h->cases[c].m-2*out[c]);fprintf(stderr,"ms %.6f threads %d\n",ms,omp_get_max_threads());free(out);lcs_close(h);}

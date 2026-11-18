@@ -225,7 +225,7 @@ def k_meta3(keep: P, base: P, meta: P, meta3: P, pm: P, scal: P, count: Int32, r
         q[5]=q[4]
         q[6]=0
         q[7]=0
-        pm[c]=Int32(c0-rc)
+        pm[c]=Int32((c0-rc)*32)
     if c==Int(count)-1:
         var total=rank_at(keep,base,Int(words),lane)
         if lane==0:
@@ -307,7 +307,7 @@ def eq_build(cid: P, meta3: P, e: P, pm: P, c: Int, c0: Int, r: Int, R: Int):
             var eq=UInt32(0)
             comptime for b in range(32):
                 eq|=(UInt32(1)<<UInt32(b)) if mine[b]==key else UInt32(0)
-            e[(row+col)*32*R+x]=Int32(eq)
+            e[row+col*32*R+x]=Int32(eq)
 
 def k_eq1(cid: P, owner: P, meta: P, meta3: P, e: P, pm: P, first: Int32, last: Int32):
     var word=Int(first)+Int(block_idx.x)*8+Int(thread_idx.x)//32
@@ -316,12 +316,14 @@ def k_eq1(cid: P, owner: P, meta: P, meta3: P, e: P, pm: P, first: Int32, last: 
     var c=Int(owner[word])
     eq_build(cid,meta3,e,pm,c,word*32-Int(meta[c*8+2]),0,1)
 
-def k_eqw(cid: P, meta3: P, e: P, pm: P, tasks: P, count: Int32, R: Int32):
-    var g=Int(block_idx.x)*8+Int(thread_idx.x)//32
-    var t=g//Int(R)
+# One warp per task (case, 32 columns, log2 R); it builds all R groups.
+def k_eqw(cid: P, meta3: P, e: P, pm: P, tasks: P, count: Int32):
+    var t=Int(block_idx.x)*8+Int(thread_idx.x)//32
     if t>=Int(count):
         return
-    eq_build(cid,meta3,e,pm,Int(tasks[t*2]),Int(tasks[t*2+1]),g%Int(R),Int(R))
+    var R=1<<Int(tasks[t*3+2])
+    for r in range(R):
+        eq_build(cid,meta3,e,pm,Int(tasks[t*3]),Int(tasks[t*3+1]),r,R)
 
 @always_inline
 def zeros(v: UInt32, valid: Int) -> Int32:
@@ -358,7 +360,7 @@ def plan[R: Int, B: Int](e: P, row: Int, lim: Int, m: Int, nw: Int, lane: Int, t
             if wr>0 and kg>klo:
                 gm=(~UInt32(0)>>UInt32(32-(kg-klo)))<<UInt32(klo)
         gate[r]=gm
-        var base=(row+c0)*32*R+r*32+lane
+        var base=row+c0*32*R+r*32+lane
         comptime for k in range(B):
             q[r*B+k]=UInt32(e[base+k*32*R]) if ((am>>UInt32(k))&1)!=0 else UInt32(0)
 
@@ -433,35 +435,25 @@ def k_dp1(meta: P, meta3: P, e: P, pm: P, result: P, count: Int32):
     if c<Int(count):
         dp[1,32](meta,meta3,e,pm,result,c)
 
-def k_dp2(meta: P, meta3: P, e: P, pm: P, result: P, list: P, count: Int32):
+# All wide cases of a round in one kernel: list holds (case, log2 R).
+def k_dpw(meta: P, meta3: P, e: P, pm: P, result: P, list: P, count: Int32):
     var i=Int(block_idx.x)*8+Int(thread_idx.x)//32
-    if i<Int(count):
-        dp[2,16](meta,meta3,e,pm,result,Int(list[i]))
-
-def k_dp4(meta: P, meta3: P, e: P, pm: P, result: P, list: P, count: Int32):
-    var i=Int(block_idx.x)*8+Int(thread_idx.x)//32
-    if i<Int(count):
-        dp[4,8](meta,meta3,e,pm,result,Int(list[i]))
-
-def k_dp8(meta: P, meta3: P, e: P, pm: P, result: P, list: P, count: Int32):
-    var i=Int(block_idx.x)*8+Int(thread_idx.x)//32
-    if i<Int(count):
-        dp[8,4](meta,meta3,e,pm,result,Int(list[i]))
-
-def k_dp16(meta: P, meta3: P, e: P, pm: P, result: P, list: P, count: Int32):
-    var i=Int(block_idx.x)*8+Int(thread_idx.x)//32
-    if i<Int(count):
-        dp[16,2](meta,meta3,e,pm,result,Int(list[i]))
-
-def k_dp32(meta: P, meta3: P, e: P, pm: P, result: P, list: P, count: Int32):
-    var i=Int(block_idx.x)*8+Int(thread_idx.x)//32
-    if i<Int(count):
-        dp[32,1](meta,meta3,e,pm,result,Int(list[i]))
-
-def k_dp64(meta: P, meta3: P, e: P, pm: P, result: P, list: P, count: Int32):
-    var i=Int(block_idx.x)*8+Int(thread_idx.x)//32
-    if i<Int(count):
-        dp[64,1](meta,meta3,e,pm,result,Int(list[i]))
+    if i>=Int(count):
+        return
+    var c=Int(list[i*2])
+    var k=Int(list[i*2+1])
+    if k==1:
+        dp[2,16](meta,meta3,e,pm,result,c)
+    elif k==2:
+        dp[4,8](meta,meta3,e,pm,result,c)
+    elif k==3:
+        dp[8,4](meta,meta3,e,pm,result,c)
+    elif k==4:
+        dp[16,2](meta,meta3,e,pm,result,c)
+    elif k==5:
+        dp[32,1](meta,meta3,e,pm,result,c)
+    else:
+        dp[64,1](meta,meta3,e,pm,result,c)
 
 def now() -> Float64:
     return external_call["lcs_ms",Float64]()
@@ -495,12 +487,7 @@ def main() raises:
     _=ctx.compile_function[k_eq1]()
     _=ctx.compile_function[k_eqw]()
     _=ctx.compile_function[k_dp1]()
-    _=ctx.compile_function[k_dp2]()
-    _=ctx.compile_function[k_dp4]()
-    _=ctx.compile_function[k_dp8]()
-    _=ctx.compile_function[k_dp16]()
-    _=ctx.compile_function[k_dp32]()
-    _=ctx.compile_function[k_dp64]()
+    _=ctx.compile_function[k_dpw]()
     ctx.synchronize()
     # Host buffers, and the parsed ids in the upload buffer: not timed.
     # One upload region (ids, owner, meta) and one for the second plan
@@ -524,6 +511,11 @@ def main() raises:
     var h_result=h_up2.create_sub_buffer[DType.int32](o_res,o_scal-o_res)
     var h_scal=h_up2.create_sub_buffer[DType.int32](o_scal,8)
     var h_back=h_up2.create_sub_buffer[DType.int32](o_meta3,o_scal-o_meta3)
+    # Lists of the wide passes: (case, log2 R) pairs, then task triples.
+    var wl=2*max(1,n)
+    var wsize=wl+3*max(1,words-rwords)
+    var h_wide=ctx.enqueue_create_host_buffer[DType.int32](wsize)
+    var h_out=ctx.enqueue_create_host_buffer[DType.int32](2)
     ctx.synchronize()
     var s0=now()
     external_call["lcs_stage",NoneType](h,h_ids.unsafe_ptr())
@@ -539,23 +531,20 @@ def main() raises:
     ctx.enqueue_function[k_meta3](warm,warm,warm,warm,warm,warm,Int32(0),Int32(0),Int32(0),Int32(0),grid_dim=1,block_dim=256)
     ctx.enqueue_function[k_trim2](warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=1024)
     ctx.enqueue_function[k_eq1](warm,warm,warm,warm,warm,warm,Int32(0),Int32(0),grid_dim=1,block_dim=256)
-    ctx.enqueue_function[k_eqw](warm,warm,warm,warm,warm,Int32(0),Int32(1),grid_dim=1,block_dim=256)
+    ctx.enqueue_function[k_eqw](warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
     ctx.enqueue_function[k_dp1](warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
-    ctx.enqueue_function[k_dp2](warm,warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
-    ctx.enqueue_function[k_dp4](warm,warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
-    ctx.enqueue_function[k_dp8](warm,warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
-    ctx.enqueue_function[k_dp16](warm,warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
-    ctx.enqueue_function[k_dp32](warm,warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
-    ctx.enqueue_function[k_dp64](warm,warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
+    ctx.enqueue_function[k_dpw](warm,warm,warm,warm,warm,warm,Int32(0),grid_dim=1,block_dim=256)
     ctx.enqueue_memset(warm,Int32(0))
     ctx.synchronize()
     # The idle PCIe link runs at gen 1. One untimed copy through separate
     # buffers brings it to full speed, as in a busy diff server.
-    var wh=ctx.enqueue_create_host_buffer[DType.int32](8<<20)
-    var wd=ctx.enqueue_create_buffer[DType.int32](8<<20)
-    ctx.enqueue_copy(dst_buf=wd,src_buf=wh)
-    ctx.enqueue_copy(dst_buf=wh,src_buf=wd)
-    ctx.synchronize()
+    # LCS_COLD=1 skips it, to time a cold link.
+    if String(getenv("LCS_COLD","0"))!="1":
+        var wh=ctx.enqueue_create_host_buffer[DType.int32](8<<20)
+        var wd=ctx.enqueue_create_buffer[DType.int32](8<<20)
+        ctx.enqueue_copy(dst_buf=wd,src_buf=wh)
+        ctx.enqueue_copy(dst_buf=wh,src_buf=wd)
+        ctx.synchronize()
 
     var alloc=Float64(0)
     var upload=Float64(0)
@@ -567,7 +556,8 @@ def main() raises:
     var o_tab=up1+up2
     var o_keep=o_tab+max(2,slots*2)
     var o_cid=o_keep+max(1,words)
-    var o_end=o_cid+max(32,words*32)
+    var o_wide=o_cid+max(32,words*32)
+    var o_end=o_wide+wsize
     var arena=ctx.enqueue_create_buffer[DType.int32](o_end)
     var d_up1=arena.create_sub_buffer[DType.int32](0,up1)
     var d_back=arena.create_sub_buffer[DType.int32](up1+o_meta3,o_scal-o_meta3)
@@ -580,7 +570,9 @@ def main() raises:
     var pm=arena.create_sub_buffer[DType.int32](up1+o_pm,o_res-o_pm)
     var tab=arena.create_sub_buffer[DType.int32](o_tab,o_keep-o_tab)
     var keep=arena.create_sub_buffer[DType.int32](o_keep,o_cid-o_keep)
-    var cid=arena.create_sub_buffer[DType.int32](o_cid,o_end-o_cid)
+    var cid=arena.create_sub_buffer[DType.int32](o_cid,o_wide-o_cid)
+    var list=arena.create_sub_buffer[DType.int32](o_wide,wl)
+    var tasks=arena.create_sub_buffer[DType.int32](o_wide+wl,wsize-wl)
     var result=arena.create_sub_buffer[DType.int32](up1+o_res,o_scal-o_res)
     ctx.synchronize()
     var t=now()
@@ -639,43 +631,27 @@ def main() raises:
         if fail==0:
             break
         wide+=Int(fail)
-        for k in range(1,7):
-            var nc=external_call["lcs_wide_size",Int](h,Int32(k),Int32(0))
-            if nc==0:
-                continue
-            var nt=external_call["lcs_wide_size",Int](h,Int32(k),Int32(1))
-            var wcols=external_call["lcs_wide_size",Int](h,Int32(k),Int32(2))
-            var R=1<<k
-            t=now()
-            var h_list=ctx.enqueue_create_host_buffer[DType.int32](nc)
-            var h_tasks=ctx.enqueue_create_host_buffer[DType.int32](max(2,nt*2))
-            var list=ctx.enqueue_create_buffer[DType.int32](nc)
-            var tasks=ctx.enqueue_create_buffer[DType.int32](max(2,nt*2))
-            var ew=ctx.enqueue_create_buffer[DType.int32](max(32,wcols*32*R))
-            ctx.synchronize()
-            alloc+=now()-t
-            t=now()
-            external_call["lcs_wide_fill",NoneType](h,Int32(k),h_list.unsafe_ptr(),h_tasks.unsafe_ptr(),h_pm.unsafe_ptr())
-            ctx.enqueue_copy(dst_buf=list,src_buf=h_list)
-            ctx.enqueue_copy(dst_buf=tasks,src_buf=h_tasks)
-            ctx.enqueue_copy(dst_buf=pm,src_buf=h_pm)
-            ctx.synchronize()
-            upload+=now()-t
-            ctx.enqueue_function[k_eqw](cid,meta3,ew,pm,tasks,Int32(nt),Int32(R),grid_dim=max(1,(nt*R+7)//8),block_dim=256)
-            var grid=(nc+7)//8
-            if k==1:
-                ctx.enqueue_function[k_dp2](meta,meta3,ew,pm,result,list,Int32(nc),grid_dim=grid,block_dim=256)
-            elif k==2:
-                ctx.enqueue_function[k_dp4](meta,meta3,ew,pm,result,list,Int32(nc),grid_dim=grid,block_dim=256)
-            elif k==3:
-                ctx.enqueue_function[k_dp8](meta,meta3,ew,pm,result,list,Int32(nc),grid_dim=grid,block_dim=256)
-            elif k==4:
-                ctx.enqueue_function[k_dp16](meta,meta3,ew,pm,result,list,Int32(nc),grid_dim=grid,block_dim=256)
-            elif k==5:
-                ctx.enqueue_function[k_dp32](meta,meta3,ew,pm,result,list,Int32(nc),grid_dim=grid,block_dim=256)
-            else:
-                ctx.enqueue_function[k_dp64](meta,meta3,ew,pm,result,list,Int32(nc),grid_dim=grid,block_dim=256)
-            ctx.synchronize()
+        mark(ctx,trace,"wide plan",tl)
+        var esize=external_call["lcs_wide_fill_all",Int](h,h_wide.unsafe_ptr(),(h_wide.unsafe_ptr()+wl),h_pm.unsafe_ptr(),h_out.unsafe_ptr())
+        var nc=Int(h_out.unsafe_ptr()[0])
+        var nt=Int(h_out.unsafe_ptr()[1])
+        t=now()
+        var ew=ctx.enqueue_create_buffer[DType.int32](max(32,esize))
+        ctx.synchronize()
+        alloc+=now()-t
+        mark(ctx,trace,"wide alloc",tl)
+        t=now()
+        ctx.enqueue_copy(dst_buf=list.create_sub_buffer[DType.int32](0,2*nc),src_buf=h_wide.create_sub_buffer[DType.int32](0,2*nc))
+        ctx.enqueue_copy(dst_buf=tasks.create_sub_buffer[DType.int32](0,3*nt),src_buf=h_wide.create_sub_buffer[DType.int32](wl,3*nt))
+        ctx.enqueue_copy(dst_buf=pm,src_buf=h_pm)
+        ctx.synchronize()
+        upload+=now()-t
+        mark(ctx,trace,"wide up",tl)
+        ctx.enqueue_function[k_eqw](cid,meta3,ew,pm,tasks,Int32(nt),grid_dim=max(1,(nt+7)//8),block_dim=256)
+        mark(ctx,trace,"k_eqw",tl)
+        ctx.enqueue_function[k_dpw](meta,meta3,ew,pm,result,list,Int32(nc),grid_dim=max(1,(nc+7)//8),block_dim=256)
+        mark(ctx,trace,"k_dpw",tl)
+        ctx.synchronize()
         t=now()
         ctx.enqueue_copy(dst_buf=h_result,src_buf=result)
         ctx.synchronize()

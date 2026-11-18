@@ -16,7 +16,7 @@ for c in bun-edit/def bun-edit/min bun-port/def bun-port/min git-log/def git-log
  [[ -s $data/$c.lcs-ref ]] || build/lcs-oracle "$data/$c.cases" > "$data/$c.lcs-ref"
  build/lcs-oracle "$data/$c.cases" default > "$out/default.txt"
  paste "$out/default.txt" "$data/$c.lcs-ref" | awk -v c="$c" '$1>$2 {n++;extra+=$1-$2} END{print c,NR,n+0,extra+0}' >> "$out/default.tsv"
- for mode in dense hybrid band reduce; do
+ for mode in hybrid band reduce; do  # dense: never the best on a06
   reduce=0;band=0;mask=$mode
   if [[ $mode == band ]];then band=1;mask=hybrid;fi
   if [[ $mode == reduce ]];then reduce=1;mask=hybrid;fi

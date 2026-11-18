@@ -93,6 +93,19 @@ int lcs_wide_plan_gpu(void *v, int32_t *result, int32_t *meta3) {
  for (int c = 0; c < p->count; c++) { p->n1[c] = meta3[c * 8 + 1]; p->m1[c] = meta3[c * 8 + 3]; }
  return lcs_wide_plan(v, result);
 }
+// All cases of this round in one list: (case, log2 R). Tasks: (case, first
+// column, log2 R), 32 columns each. pm: the first Eq int of the case.
+// Returns the Eq size in ints; out: list length, task count.
+long lcs_wide_fill_all(void *v, int32_t *list, int32_t *tasks, int32_t *pm, int32_t *out) {
+ Plan *p = v; long nl = 0, nt = 0, size = 0;
+ for (int k = 1; k < 7; k++)
+  for (int i = 0; i < p->wn[k]; i++) {
+   int c = p->wlist[k][i]; list[nl * 2] = c; list[nl * 2 + 1] = k; nl++; pm[c] = size; size += (long)p->m1[c] * 32 << k;
+   for (int c0 = 0; c0 < p->m1[c]; c0 += 32) { tasks[nt * 3] = c; tasks[nt * 3 + 1] = c0; tasks[nt * 3 + 2] = k; nt++; }
+  }
+ if (size > INT32_MAX) { fputs("wide Eq offset overflow\n", stderr); exit(2); }
+ out[0] = nl; out[1] = nt; return size;
+}
 long lcs_wide_size(void *v, int k, int what) { Plan *p = v; return what == 0 ? p->wn[k] : what == 1 ? p->wtasks[k] : p->wcols[k]; }
 void lcs_wide_fill(void *v, int k, int32_t *list, int32_t *tasks, int32_t *pm) {
  Plan *p = v; long t = 0, col = 0;

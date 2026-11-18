@@ -19,3 +19,11 @@ for f in be gl gl0 bp fz; do
   done
  done
 done
+echo "== numa"
+nvidia-smi topo -m 2>&1 | head -5
+numactl -H 2>&1 | head -4
+for node in 0 1; do
+ for r in 1 2 3; do
+  echo "numa node $node: $(numactl --cpunodebind=$node --membind=$node "$bin" "$HOME/gd-data/git-log/def.cases" 2>&1 >/dev/null | grep '^ms ')"
+ done
+done

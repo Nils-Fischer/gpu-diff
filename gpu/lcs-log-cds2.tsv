@@ -16,3 +16,10 @@ date	rev	status	score	xdiff_score	bun-edit/def	bun-edit/min	bun-port/def	bun-por
 2026-11-18T13:59:35	a6	keep	1.051491	0.199382	1.438782	1.439907	4.026860	3.967549	16.958174	14.899810	43.401422	a6: second plan on GPU (scan), no keep download; job 852667
 2026-11-18T14:11:33	a7	keep	0.969226	0.183783	1.428632	1.349771	3.528660	3.514308	14.647488	14.645417	42.768092	a7: a6 without the wide batch change of a4; job 852694
 2026-11-18T14:11:33	a8	keep	0.558290	0.105862	0.485466	0.474503	2.370881	2.382805	11.982053	12.016456	41.247740	a8: a7 + one untimed PCIe warm-up copy before the timer; job 852694
+2026-11-18T14:21:12	a9	keep	0.536050	0.101645	0.475599	0.482231	2.108478	2.101107	12.027151	12.014320	38.955513	a9: one Eq and one DP kernel for all wide widths; wide lists before the timer; job 852724
+2026-11-18T14:32:02	a11	drop	0.547318	0.103782	0.512331	0.510323	2.311520	2.180078	11.301569	11.170631	42.585387	a11: starting width per case from the size difference (wide cases join pass 1); job 852757
+2026-11-18T14:32:24	a10	fail	NA	NA	NA	NA	NA	NA	NA	NA	NA	a10: R=1 batches of 64 steps; segfault at bun-edit/def; job 852757
+2026-11-18T14:37:08	a12	drop	0.532075	0.100891	0.493334	0.488708	2.275939	2.117300	10.990680	10.995650	41.434396	a12: as a11, but early widening only to R=2; job 852779
+2026-11-18T15:07:35	final	baseline	0.665322	0.104831	0.498299	0.494840	2.155463	2.155524	12.425705	12.411485	40.343503	final: a9 design, warm link; C reference with warm OpenMP pool; job 852860
+2026-11-18T15:07:35	final-cold	drop	1.117879	0.176138	1.364604	1.361364	3.236438	3.297922	14.155936	14.162652	41.382708	final, cold link (LCS_COLD=1); job 852860
+2026-11-18T15:07:45	a10	fail	NA	NA	NA	NA	NA	NA	NA	NA	NA	a10 rerun after bridge fix: wrong counts (64-step batch overflows 32-bit step masks); job 852860

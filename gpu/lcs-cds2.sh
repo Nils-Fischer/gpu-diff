@@ -4,7 +4,8 @@
 #          time the C references on 64 CPUs; refresh gpu/lcs-cpu*-a06.tsv.
 #        bash gpu/lcs-cds2.sh bench tag=file.mojo ...
 #          build each variant; one job gates and times them all;
-#          results in build/lcs-results/gpu-raw-<tag>.tsv.
+#          results in build/lcs-results/gpu-raw-<tag>.tsv. A tag ending in -cold
+#          runs with LCS_COLD=1 (no PCIe warm-up).
 #        bash gpu/lcs-cds2.sh collect jobid tag ...   (fetch a job whose poller stopped)
 #        bash gpu/lcs-cds2.sh log tag "note" [--baseline]   (add a row to gpu/lcs-log-cds2.tsv)
 #        bash gpu/lcs-cds2.sh trace file.mojo   (time of each phase)
@@ -37,7 +38,7 @@ trace)
  job gd-lcs-trace 15 'bash gpu/lcs-trace-node.sh build/lcs_trace' > build/lcs-trace.out 2>&1 || true;;
 bench)
  shift; tags=(); cmd='test "$SLURM_JOB_NODELIST" = a06'
- for v in "$@"; do tag=${v%%=*}; build "$tag" "${v#*=}"; tags+=("$tag"); cmd+="; bash gpu/lcs-bench-node.sh build/lcs_$tag $tag"; done
+ for v in "$@"; do tag=${v%%=*}; build "$tag" "${v#*=}"; tags+=("$tag"); env=; [[ $tag == *-cold ]] && env="LCS_COLD=1 "; cmd+="; ${env}bash gpu/lcs-bench-node.sh build/lcs_$tag $tag"; done
  # TRACE=tag: also print the phase times and probes of that variant.
  if [[ -n ${TRACE:-} ]]; then rsy -az build/probe "$host:$rdir/build/"; cmd+="; echo TRACE; bash gpu/lcs-trace-node.sh build/lcs_$TRACE"; fi
  job gd-lcs-gpu 30 "$cmd" > build/lcs-gpu.out 2> build/lcs-gpu.err || true
