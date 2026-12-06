@@ -1,0 +1,8 @@
+<section id="sizes" class="content">
+<p class="chapter">3 – EVALUATION</p>
+<p class="title">What happens as the files grow?</p>
+<p class="ginfo" style="left:128px; top:214px; width:1664px;">Time to diff <b>one file</b> (<i>K</i> = 1); each step is a share of changed lines, from 1 to 80 %.</p>
+<img src="/_blob/2cf947d121a14325ed983bfc0f643c8c" alt="Animated chart: time of one file for the four versions against the file length, one step per share of changed lines." style="position:absolute; left:128px; top:270px; width:1664px; height:680px; object-fit:contain;">
+<div class="pageno"></div>
+<aside>The same times, now against the length of the file, one step per share of changed lines. With 1 percent changed, git stays the fastest on long files: 1.48 milliseconds for 25,600 lines, against 2.21 milliseconds for bit-parallel on the GPU. As the changes grow, git and Myers on the GPU rise steeply, and the two bit-parallel curves stay low: at 80 percent and 6,400 lines, git takes 218 milliseconds, bit-parallel on the CPU 0.90 milliseconds.</aside>
+</section>

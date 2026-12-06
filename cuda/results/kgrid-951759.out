@@ -1,0 +1,31 @@
+node a01, job 951759, NVIDIA TITAN RTX
+xdiff groups of 3 = no groups: 21 passed
+gpudiff: 45 passed
+gpudiff --myers: 45 passed
+bpcpu: 45 passed
+xdiff: 3 passed
+memcheck gpudiff  (groups of 2): exit 0
+memcheck gpudiff --myers (groups of 2): exit 0
+input	pairs	median_lines	max_lines	total_lines	changed_pct	median_pair_changed_pct
+release/rel-2.45.0-2.46.0	863	214	28987	1459638	2.7	1.9
+release/rel-2.46.0-2.47.0	760	288	29760	1465414	1.9	1.1
+release/rel-2.47.0-2.48.0	1444	189	29336	1863348	1.5	0.6
+release/rel-2.45.0-2.46.0	git	1	863	77.994	78.008 77.994 78.178 77.647 77.681
+release/rel-2.45.0-2.46.0	myers-cpu	100000	1	83.512	84.066 82.875 83.512 83.485 83.561
+release/rel-2.45.0-2.46.0	myers-gpu	100000	1	72.755	72.755 72.769 72.761 72.730 72.744
+release/rel-2.45.0-2.46.0	bp-cpu	100000	1	39.436	41.640 36.516 43.873 39.436 27.562
+release/rel-2.45.0-2.46.0	bp-gpu	100000	1	5.921	5.921 5.929 5.935 5.592 5.609
+release/rel-2.45.0-2.46.0	bp-cpu-1	100000	1	43.324	54.206 43.324 42.495 43.187 43.461
+release/rel-2.46.0-2.47.0	git	1	760	171.880	171.880 172.375 170.152 172.846 170.732
+release/rel-2.46.0-2.47.0	myers-cpu	100000	1	265.424	263.337 159.107 267.605 270.033 265.424
+release/rel-2.46.0-2.47.0	myers-gpu	100000	1	32.519	32.486 32.524 32.556 32.519 32.504
+release/rel-2.46.0-2.47.0	bp-cpu	100000	1	29.809	26.059 29.809 41.936 21.605 37.103
+release/rel-2.46.0-2.47.0	bp-gpu	100000	1	4.533	4.501 4.520 4.542 4.534 4.533
+release/rel-2.46.0-2.47.0	bp-cpu-1	100000	1	30.000	30.219 30.342 29.954 29.970 30.000
+release/rel-2.47.0-2.48.0	git	1	1444	57.775	57.683 57.794 57.606 57.843 57.775
+release/rel-2.47.0-2.48.0	myers-cpu	100000	1	78.803	77.520 78.803 78.724 79.019 80.015
+release/rel-2.47.0-2.48.0	myers-gpu	100000	1	35.356	35.356 35.408 37.749 35.334 35.349
+release/rel-2.47.0-2.48.0	bp-cpu	100000	1	22.557	22.744 19.991 28.725 21.969 22.557
+release/rel-2.47.0-2.48.0	bp-gpu	100000	1	5.476	5.495 5.509 5.476 5.449 5.453
+release/rel-2.47.0-2.48.0	bp-cpu-1	100000	1	23.532	23.077 23.206 23.975 23.532 23.789
+done

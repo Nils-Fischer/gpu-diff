@@ -1,0 +1,17 @@
+<section id="lessons" class="content">
+<p class="chapter">4 – WHAT WE LEARNED</p>
+<p class="title">What did we get wrong at first?</p>
+<div class="body">
+<div class="lsgrid">
+<p class="lshead" style="color:var(--bad);">What we first measured</p><p class="lshead" style="color:var(--good);">What a real diff is</p>
+<p class="lsc lsbad">The 200 pairs of a cell diffed <b>all at once</b>: 200 warps keep the GPU full.</p>
+<p class="lsc lsgood">The 200 pairs are <b>samples</b>. One diff has <i>K</i> files: median 1, at most 38 in git’s last 1,000 commits.</p>
+<p class="lsc lsbad fragment" data-fragment-index="1">The GPU speed-up looked like speed <b>inside a file</b>.</p>
+<p class="lsc lsgood fragment" data-fragment-index="1">Most of it came from <b>between files</b>. Inside one file the GPU gives one warp: 32 of its 4,608 cores.</p>
+<p class="lsc lsbad fragment" data-fragment-index="2">git measured with 8 to 64 threads.</p>
+<p class="lsc lsgood fragment" data-fragment-index="2">git’s diff has <b>no threads</b>: one file after another.</p>
+</div>
+</div>
+<div class="pageno"></div>
+<aside>Three things we got wrong at first, and they changed our results. First, each cell of our grid holds 200 file pairs, and we diffed them all at once: 200 warps, a full GPU. But those 200 pairs are only samples to average the noise. A real diff, one commit, has K files: in git's last 1,000 commits the median is one file, and the largest has 38. Second, we read the GPU speed-up as speed inside a file. In fact most of it came from running many files side by side. Inside one file the GPU only gives one warp, 32 of its 4,608 cores: with one file per diff, bit-parallel on the GPU beats the CPU in 15 of our 63 cells; with 20 files, in 32. Third, we measured git with 8 to 64 threads. But git's diff has no threads at all: we checked its source, it diffs one file after another. So we redid every measurement with diff operations of K files, one after another, and git on one thread.</aside>
+</section>

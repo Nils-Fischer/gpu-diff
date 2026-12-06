@@ -52,6 +52,8 @@ def blend(c0, c1, f):
 
 
 def fx(r):
+    if r < 0.095:
+        return f'{r:.2f}×'
     return f'{r:.1f}×' if r < 9.95 else f'{r:.0f}×'
 
 
@@ -299,6 +301,12 @@ XL2, XR2 = 300, 1010
 
 
 def frames():
+    only = os.environ.get('ONLY_GIF', '').split()
+    if only:   # rebuild only these GIFs' frames
+        global curve_gif, map_gif
+        cg, mg = curve_gif, map_gif
+        curve_gif = lambda sid, *a, **k: cg(sid, *a, **k) if sid in only else None
+        map_gif = lambda sid, *a, **k: mg(sid, *a, **k) if sid in only else None
     curve_gif('changes', [by_pct(L) for L in LENS], 420, 1200, 7, 'Lines per file', (0.7, 100), [1, 2, 5, 10, 20, 50, 100], lambda v: f'{v:g} %', 'Lines changed (log scale)')
     curve_gif('sizes', [by_len(p) for p in PCTS], 380, 1000, 6, 'Lines changed', (70, 40000), [100, 400, 1600, 6400, 25600], lfmt, 'Lines per file (log scale)')
     map_gif('gpuwin', [(XL2, 'Myers: CPU ÷ GPU', lambda K: ratio_cells('myers-cpu', 'myers-gpu', K)),
@@ -308,7 +316,7 @@ def frames():
                      (XR2, 'On the GPU: Myers ÷ bit-parallel', lambda K: ratio_cells('myers-gpu', 'bp-gpu', K))],
             ratio_legend(296, 'Myers', 'bit-parallel', x=250))
     map_gif('gain', [(XL2, 'Myers CPU, files in parallel', lambda K: ratio_cells('git', 'myers-cpu', K)),
-                     (XR2, 'The fastest of the four', lambda K: gain_cells(K))],
+                     (XR2, 'The fastest version', lambda K: gain_cells(K))],
             ratio_legend(296, 'git', 'the version', x=250))
     map_gif('choose', [(560, '', lambda K: best_cells(VERS, K)[0])],
             best_legend(296, WINNERS, x=200), CW=110, CH=50, Y0=360)
@@ -539,8 +547,8 @@ def real_slide():
     few = sum(cnt[L][j] for L in LENS for j in range(2)) / tot
     order = sorted(bars, key=lambda x: x[2])
     write('real', 'What about real commits?',
-          f'git’s last 1,000 commits diffed one commit after another: {len(sizes)} diffs, {sum(sizes):,} files; '
-          f'files per commit: median {med}, at most {sizes[-1]}; median file {int(float(st[2])):,} lines, {float(st[5]):.1f} % of the lines changed.',
+          f'git’s last 1,000 commits, one diff per commit: {sum(sizes):,} files; median {med} file per commit (at most {sizes[-1]}), '
+          f'{int(float(st[2])):,} lines, {float(st[5]):.1f} % changed.',
           body,
           f"Finally, real commits. We diffed git's last 1,000 commits one after another, each commit one diff: {len(sizes)} diffs with {sum(sizes):,} files. "
           f"Half of the commits change a single file, 90 percent at most {p90}, the largest {sizes[-1]}. On the left, where their files fall on our grid, coloured by the fastest version for one file: "
@@ -552,13 +560,61 @@ def real_slide():
           "So for everyday commits the CPU is the right place; the GPU pays off for long files with many changes, and for large batches of files, like a diff between two releases.")
 
 
+def release_slide():
+    """git's release diffs, each one diff operation of all its files."""
+    rel, st = {}, {}
+    for d in dirs:
+        with open(f'{d}/times.tsv') as f:
+            for r in f.read().split('\n')[1:]:
+                x = r.split('\t')
+                if len(x) > 5 and x[0].startswith('release/'):
+                    rel.setdefault(x[0], {})[x[1]] = float(x[4])   # total of the input
+        with open(f'{d}/stats.tsv') as f:
+            for r in f.read().split('\n'):
+                x = r.split('\t')
+                if len(x) > 5 and x[0].startswith('release/'):
+                    st[x[0]] = x
+    names = sorted(rel)
+    lab = {n: n.split('rel-')[1].replace('.0-', ' → ').replace('.0', '') for n in names}
+    vers = [('git', 'git (1 thread)'), ('myers-cpu', 'Myers CPU'), ('bp-cpu-1', 'Bit-parallel CPU, 1 thread'),
+            ('bp-cpu', 'Bit-parallel CPU'), ('myers-gpu', 'Myers GPU'), ('bp-gpu', 'Bit-parallel GPU')]
+    top = max(v for n in names for v in rel[n].values())
+    o, gx, gw, bh = [], 620, 1080, 22
+    y = 330
+    for i, (v, lb) in enumerate(vers):
+        o.append(f'<text x="{gx - 16}" y="{y + 1.5 * bh + 8}" text-anchor="end" font-size="24" font-weight="{700 if v in ("git", "bp-gpu") else 400}" fill="#000">{lb}</text>')
+        for j, n in enumerate(names):
+            ms = rel[n][v]
+            w = gw * ms / top
+            hollow = v == 'bp-cpu-1'
+            o.append(f'<rect x="{gx}" y="{y + j * bh}" width="{w:.1f}" height="{bh - 4}" fill="{"#ffffff" if hollow else mix(BARHUE[v], (0.45, 0.7, 1.0)[j])}" stroke="{BARHUE[v]}" stroke-width="{2 if hollow else 0}"/>')
+            o.append(f'<text x="{gx + w + 10:.1f}" y="{y + j * bh + 15}" font-size="18" fill="#000">{ms:.0f} ms</text>' if ms >= 9.5 else
+                     f'<text x="{gx + w + 10:.1f}" y="{y + j * bh + 15}" font-size="18" fill="#000">{ms:.1f} ms</text>')
+        y += 3 * bh + 30
+    o.append(f'<text x="{gx}" y="301" font-size="24" fill="#000">In each group, top to bottom: '
+             + ', '.join(f'git {lab[n]} ({int(st[n][1]):,} files)' for n in names) + '</text>')
+    body = ('<svg class="garrows arrive" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="Release diffs of git: total time of each version, one diff of all the files.">\n'
+            + '\n'.join(o) + '\n</svg>\n')
+    g = [rel[n]['git'] / rel[n]['bp-gpu'] for n in names]
+    bg_list = ', '.join(f"{rel[n]['bp-gpu']:.1f}" for n in names)
+    c = [min(rel[n][v] for v in ('bp-cpu', 'bp-cpu-1', 'myers-cpu', 'git')) / rel[n]['bp-gpu'] for n in names]
+    write('release', 'And a large diff?',
+          'The diffs between git releases, each one diff of all its changed files (760 to 1,444); bars: the time of the whole diff.',
+          body,
+          f"The other end: a large diff, between two releases of git, {', '.join(f'{int(st[n][1]):,}' for n in names)} changed files, each done as one diff. "
+          f"Here the GPU has hundreds of warps, and bit-parallel on the GPU takes {bg_list} milliseconds: "
+          f"{min(g):.0f} to {max(g):.0f} times faster than git, and {min(c):.1f} to {max(c):.1f} times faster than the best CPU version. "
+          "On the CPU, more threads barely help: bit-parallel on 64 threads is hardly faster than on one, because the largest files, near 30,000 lines, take most of the time; "
+          "and Myers with a thread per file is even slower than git. So the GPU pays off when one diff is large.")
+
+
 def trust_slide():
     body = '''<div class="body">
 <div class="pcblock pc-good">
 <p class="pc-t">What holds</p>
 <p class="pc-l"><b>Exact</b> – every diff of our three versions has git’s minimal cost and is valid, with and without groups; no memory error.</p>
 <p class="pc-l"><b>Fair to git</b> – git’s own code, as git runs it: one thread, one file after another; the same diffs of <i>K</i> files for every version.</p>
-<p class="pc-l"><b>Controlled and real</b> – one exact length and share of changes per cell, and a second check on 1,000 real commits.</p>
+<p class="pc-l"><b>Controlled and real</b> – one exact length and share of changes per cell; checked on 1,000 real commits and 3 release diffs.</p>
 </div>
 <div class="pcblock pc-bad">
 <p class="pc-t">What to keep in mind</p>
@@ -573,7 +629,7 @@ def trust_slide():
 <p class="chapter">4 – WHAT WE LEARNED</p>
 <p class="title">Can we trust these results?</p>
 {body}<div class="pageno"></div>
-<aside>Can we trust these numbers? What holds: every diff of our three versions has git's minimal cost and is valid, measured with and without groups, and with no memory error. The comparison is fair to git: we use git's own code, the way git runs it, on one thread, one file after another, and every version diffs exactly the same groups of files. The grid is controlled, one exact length and share of changes per cell, and we checked the conclusion on 1,000 real commits. What to keep in mind: one machine, a 2018 GPU against a 64-core CPU, so other chips would move the borders. The timer starts with the lines in memory: reading the files and starting the GPU are not counted. Our CPU versions always give each file its own thread, even where one thread would be faster, so on small diffs they lose to git for that reason alone. And the next steps: several warps per file, so that one large file can fill more of the GPU; vector instructions for bit-parallel on the CPU; and a lower fixed cost on the GPU.</aside>
+<aside>Can we trust these numbers? What holds: every diff of our three versions has git's minimal cost and is valid, measured with and without groups, and with no memory error. The comparison is fair to git: we use git's own code, the way git runs it, on one thread, one file after another, and every version diffs exactly the same groups of files. The grid is controlled, one exact length and share of changes per cell, and we checked the conclusions on 1,000 real commits and on three release diffs. What to keep in mind: one machine, a 2018 GPU against a 64-core CPU, so other chips would move the borders. The timer starts with the lines in memory: reading the files and starting the GPU are not counted. Our CPU versions always give each file its own thread, even where one thread would be faster, so on small diffs they lose to git for that reason alone. And the next steps: several warps per file, so that one large file can fill more of the GPU; vector instructions for bit-parallel on the CPU; and a lower fixed cost on the GPU.</aside>
 </section>
 """)
 
@@ -591,4 +647,5 @@ if __name__ == '__main__':
         curve_slides()
         map_slides()
         real_slide()
+        release_slide()
         trust_slide()

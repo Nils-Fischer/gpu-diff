@@ -1,0 +1,21 @@
+<section id="trust" class="content">
+<p class="chapter">4 – WHAT WE LEARNED</p>
+<p class="title">Can we trust these results?</p>
+<div class="body">
+<div class="pcblock pc-good">
+<p class="pc-t">What holds</p>
+<p class="pc-l"><b>Exact</b> – every diff of our three versions has git’s minimal cost and is valid, with and without groups; no memory error.</p>
+<p class="pc-l"><b>Fair to git</b> – git’s own code, as git runs it: one thread, one file after another; the same diffs of <i>K</i> files for every version.</p>
+<p class="pc-l"><b>Controlled and real</b> – one exact length and share of changes per cell; checked on 1,000 real commits and 3 release diffs.</p>
+</div>
+<div class="pcblock pc-bad">
+<p class="pc-t">What to keep in mind</p>
+<p class="pc-l"><b>One machine</b> – a 2018 GPU (TITAN RTX) against a 64-core CPU: other chips move the borders.</p>
+<p class="pc-l"><b>The timer</b> – from the lines in memory to the diff: reading the files and starting the GPU are not counted.</p>
+<p class="pc-l"><b>Threads always on</b> – our CPU versions give every file its own thread, even when one thread would be faster.</p>
+<p class="pc-l"><b>Next steps</b> – several warps per file, AVX for bit-parallel on the CPU, a lower fixed cost on the GPU.</p>
+</div>
+</div>
+<div class="pageno"></div>
+<aside>Can we trust these numbers? What holds: every diff of our three versions has git's minimal cost and is valid, measured with and without groups, and with no memory error. The comparison is fair to git: we use git's own code, the way git runs it, on one thread, one file after another, and every version diffs exactly the same groups of files. The grid is controlled, one exact length and share of changes per cell, and we checked the conclusions on 1,000 real commits and on three release diffs. What to keep in mind: one machine, a 2018 GPU against a 64-core CPU, so other chips would move the borders. The timer starts with the lines in memory: reading the files and starting the GPU are not counted. Our CPU versions always give each file its own thread, even where one thread would be faster, so on small diffs they lose to git for that reason alone. And the next steps: several warps per file, so that one large file can fill more of the GPU; vector instructions for bit-parallel on the CPU; and a lower fixed cost on the GPU.</aside>
+</section>

@@ -1,0 +1,8 @@
+<section id="choose" class="content">
+<p class="chapter">3 – EVALUATION</p>
+<p class="title">Which version should we use?</p>
+<p class="ginfo" style="left:128px; top:214px; width:1664px;">The fastest of the five versions for one diff of <i>K</i> files; the number: how many times faster than the second.</p>
+<img src="/_blob/a070cc1784c5d87dc62c809089e5b60e" alt="Animated map over K = 1 to 20: the fastest of the five versions in each cell, shaded by its lead over the second." style="position:absolute; left:128px; top:270px; width:1664px; height:680px; object-fit:contain;">
+<div class="pageno"></div>
+<aside>So which one? Each cell shows the fastest version; the deeper the colour, the larger its lead. With one file per diff, cells won: Bit-parallel CPU 42, Bit-parallel GPU 12, git 9. With 2 files: Bit-parallel CPU 30, git 16, Bit-parallel GPU 16, Myers CPU 1. With 20 files: Bit-parallel GPU 29, Bit-parallel CPU 21, git 11, Myers CPU 2. Bit-parallel on the GPU spreads down to smaller files as K grows; git keeps small files with few changes, where threads cost more than they bring; bit-parallel on the CPU keeps the cells where most lines change. Myers on the GPU never wins.</aside>
+</section>
