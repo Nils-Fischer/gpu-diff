@@ -1,0 +1,29 @@
+<section id="inside" class="content">
+<p class="chapter">2 – OUR IDEAS</p>
+<p class="title">How does one file run in parallel?</p>
+<p class="lead">Myers on the CPU stays on one thread, as in git: a round is far shorter than a synchronisation of CPU threads.</p>
+<div class="body">
+<div class="cards3">
+<div class="card">
+<div class="card-head"><p class="badge">2</p><p class="card-title">Myers on the GPU</p></div>
+<p class="sentence">git’s Myers in linear space: find the middle of the path, then diff the two halves.</p>
+<p class="sentence">Round <i>d</i> extends the diagonals −<i>d</i> … <i>d</i>: they are <b>spread over the 32 threads</b> of the warp.</p>
+<p class="sentence">With <b>few changes</b>, few diagonals: <b>most threads wait</b>.</p>
+</div>
+<div class="card">
+<div class="card-head"><p class="badge">3</p><p class="card-title">Bit-parallel on the CPU</p></div>
+<p class="sentence">One 64-bit word holds <b>64 rows</b> of a column.</p>
+<p class="sentence">One addition and a few logic operations update the 64 rows: <b>no threads</b> inside a file.</p>
+<p class="sentence">Its work follows the <b>lines</b>, not the changes.</p>
+</div>
+<div class="card">
+<div class="card-head"><p class="badge">4</p><p class="card-title">Bit-parallel on the GPU</p></div>
+<p class="sentence">Thread <i>w</i> holds <b>word <i>w</i></b> (32 rows) and runs column <i>c</i> at step <i>c</i> + <i>w</i>.</p>
+<p class="sentence">The <b>carry</b> goes to the next thread one step later: one shuffle, no barrier.</p>
+<p class="sentence">Only a <b>window of 32 words</b> (1,024 rows) along the diagonal; a diff that leaves it <b>runs again</b>, wider.</p>
+</div>
+</div>
+</div>
+<div class="pageno"></div>
+<aside>Second, parallelism inside one file. Myers on the CPU stays on one thread, as in git: a round of Myers is far shorter than what it costs to synchronise CPU threads. Myers on the GPU: we took git's linear-space version, which finds the middle of the path and then diffs the two halves. In round d there are the diagonals from minus d to d; we spread them over the 32 threads of the warp, and each follows the equal lines on its own diagonals. So with few changes there are few diagonals, and most threads wait. Bit-parallel on the CPU: one 64-bit word holds 64 rows of a column, and one addition with a few logic operations updates them all, so no threads are needed inside a file, and the work follows the number of lines, not the changes. Bit-parallel on the GPU: thread w holds word w of a column, 32 rows, and works on column c at step c plus w. The addition needs the carry of the word above, made one step earlier by the previous thread: one shuffle, no barrier. We only compute a window of 32 words, 1,024 rows, along the diagonal; a pair whose diff leaves the window runs again with 2 up to 64 words per thread.</aside>
+</section>

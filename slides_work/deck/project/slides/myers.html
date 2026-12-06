@@ -1,6 +1,6 @@
 <section id="myers" class="content">
 <p class="chapter">1 – INTRODUCTION</p>
-<p class="title">How does git do that?</p>
+<p class="title">How does git diff one file?</p>
 <div id="fa" class="code" style="left:180px; top:380px;">
 <p class="chead">old file</p>
 <p class="cline"><span class="cl">A</span>&#160;&#160;def total(items):</p>
@@ -46,5 +46,5 @@
 </div>
 </div>
 <div class="pageno"></div>
-<aside>How does git compute it? N and M are the number of lines of the old and the new file. The kept lines form the longest common subsequence; call its length L. Every other old line is removed, N minus L, and every other new line is added, M minus L. So the number of changes D is N plus M minus 2 L. Myers' algorithm tries 0 changes, then 1, then 2, and so on. Equal lines between two changes cost nothing: after each change it simply moves on while the next lines are equal. It stops at the first d that reaches the end of both files, so that d is D, and its cost is N plus M times D. This is what git diff --minimal runs, on the CPU.</aside>
+<aside>Zoom on one file. How does git diff it? N and M are the number of lines of the old and the new file. The kept lines form the longest common subsequence; call its length L. Every other old line is removed, N minus L, and every other new line is added, M minus L. So the number of changes D is N plus M minus 2 L. Myers' algorithm tries 0 changes, then 1, then 2, and so on. Equal lines between two changes cost nothing: after each change it simply moves on while the next lines are equal. It stops at the first d that reaches the end of both files, so that d is D, and its cost is N plus M times D. This is what git diff --minimal runs, on the CPU.</aside>
 </section>

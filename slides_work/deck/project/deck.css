@@ -211,3 +211,19 @@ section.cover { padding: 0; }
 .lsc { font-size: 30px; line-height: 1.35; color: var(--ink); background: var(--page); padding: 22px 28px; border: 3px solid var(--rule); }
 .lsbad { border-color: var(--bad); }
 .lsgood { border-color: var(--good); }
+
+/* fragments that leave on their click */
+.fragment.fout { opacity: 1; }
+.fragment.fout.visible { opacity: 0; }
+
+/* small file tiles (many) */
+.ftile { position: absolute; width: 130px; height: 168px; box-sizing: border-box; border: 2px solid var(--deep); background: var(--page); display: flex; flex-direction: column; gap: 14px; padding: 10px 12px; }
+.fth { font-size: 24px; line-height: 1.1; font-weight: 700; color: var(--ink); }
+.ftb { height: 8px; background: #c9d3e0; flex: none; }
+.fdone { position: absolute; width: 307px; height: 200px; box-sizing: border-box; border: 5px solid var(--good); background: rgba(21, 128, 61, 0.08); }
+
+/* three cards in a row; unit grids (between) */
+.cards3 { display: flex; flex-direction: row; gap: 20px; }
+.cards3 .card { flex: 1; }
+.unitbox { display: flex; flex-direction: row; justify-content: center; }
+.ulab { color: #5f6473; font-size: 24px; text-align: center; }

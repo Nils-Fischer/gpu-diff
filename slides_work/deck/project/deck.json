@@ -16,39 +16,46 @@
   "order": [
     "cover",
     "problem",
+    "many",
     "myers",
     "steps",
     "dptable",
-    "ongpu",
+    "between",
+    "inside",
     "data",
     "algo",
-    "changes",
     "gpuwin",
-    "sizes",
     "choose",
     "gain",
     "real",
     "release",
-    "lessons",
     "trust",
     "end"
   ],
   "sections": {
     "s1": {
-      "description": "The problem: what a minimal diff is and how git computes it with Myers.",
+      "description": "The problem: what a minimal diff is, a diff of K files that git runs one after another, and Myers inside one file.",
       "start": "cover"
     },
     "s2": {
-      "description": "Where a diff can run in parallel (between the files of one diff, inside one file), the five versions, the bit-parallel algorithm, and both algorithms on the GPU.",
+      "description": "Where a diff can run in parallel: the five versions, the bit-parallel algorithm, parallelism between the files of a diff and inside one file.",
       "start": "steps"
     },
     "s3": {
-      "description": "A controlled grid of file lengths and shares of changed lines, cut into diffs of K files: which algorithm and which device win and why, the best version, the gain over git, real commits and release diffs.",
+      "description": "Our test dataset: real files by length and share of changed lines, 200 pairs per cell, cut into diffs of K files.",
       "start": "data"
     },
     "s4": {
-      "description": "What we got wrong at first, and how far the results can be trusted.",
-      "start": "lessons"
+      "description": "Results over K: which algorithm, when the GPU pays off, the fastest version, and the gain over git.",
+      "start": "algo"
+    },
+    "s5": {
+      "description": "In real life: git’s last 1,000 commits, and large diffs between releases.",
+      "start": "real"
+    },
+    "s6": {
+      "description": "How far the results can be trusted.",
+      "start": "trust"
     }
   },
   "faces": {
