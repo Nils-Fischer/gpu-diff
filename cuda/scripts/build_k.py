@@ -615,11 +615,11 @@ def map_slides():
     write('choose', 'Which version should we use?',
           'The fastest of the five versions for one diff of <i>K</i> files. × shows how many times faster it is than the second.',
           gif_img('choose', 'Animated map over K = 1 to 100: the fastest of the five versions in each cell, shaded by its lead over the second.', 480, 250)
-          + trends(400, 1120, [
+          + trends(400, 1320, [
                 ('git → few changes, on long files at <i>K</i> = 1, then on small files.', [('ALGORITHM', 'With <i>D</i> small, git has little work.'),
                                                                                         ('FIXED COST', 'Threads and the GPU cost more than they bring.')]),
                 ('Bit&#8209;parallel CPU → short files at <i>K</i> = 1, the longest files with many changes at any <i>K</i>.', [('ALGORITHM', 'On short files, one thread of it beats git.'),
-                                                                                        ('HARDWARE', 'There one warp per file must compute the whole table, the rest of the GPU waits.')]),
+                                                                                        ('HARDWARE', 'One warp per file, 32 slow threads for the whole table, the rest of the GPU waits. One CPU core alone is faster.')]),
                 ('Bit&#8209;parallel GPU → long files from <i>K</i> = 1, almost everything once <i>K</i> passes 32.', [('HARDWARE', 'The CPU has 32 cores, the GPU still runs all <i>K</i> files at once.')])], top=715),
           f"So which one? Each cell shows the fastest version; the deeper the colour, the larger its lead. With one file per diff, cells won: {say(1)}. "
           f"With 2 files: {say(2)}. With 20 files: {say(20)}. With 50 files: {say(50)}. With 100 files: {say(KM)}. "
