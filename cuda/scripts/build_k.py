@@ -397,13 +397,20 @@ def zones(left, width, formula, tiles, kline, top=728):
             f'<p class="why" style="font-size:20px;">{kline}</p>\n</div>\n')
 
 
-def trends(left, width, rows, top=740):
-    """the big trends under a map: [(where and who wins, cause tag, short why)]"""
-    o = ''.join(f'<p class="why" style="font-size:22px; margin:0;"><b>{a}</b> '
-                f'<span style="display:inline-block; border:2px solid #016bb4; color:#016bb4; font-size:15px; '
-                f'font-weight:700; letter-spacing:0.06em; line-height:1; padding:3px 6px; vertical-align:2px;">{t}</span> {w}</p>\n'
-                for a, t, w in rows)
-    return f'<div class="cside" style="left:{left}px; top:{top}px; width:{width}px; gap:14px;">\n{o}</div>\n'
+def trends(left, width, rows, top=730, idx=None):
+    """the big trends under a chart. rows: [(where -> who wins, [(cause tag, short why), ...])];
+    the claim in black on its own line, then each cause tag at the start of its own line."""
+    fr = f' fragment" data-fragment-index="{idx}' if idx is not None else ''
+    chip = ('<span style="display:inline-block; border:2px solid #016bb4; color:#016bb4; font-size:15px; font-weight:700; '
+            'letter-spacing:0.06em; line-height:1; padding:3px 6px; margin-right:8px; vertical-align:2px;">{}</span>')
+    o = ''
+    for a, causes in rows:
+        o += (f'<div class="{fr}" style="display:flex; flex-direction:column; gap:2px;">'
+              f'<p class="claim" style="font-size:22px; margin:0;">{a}</p>'
+              + ''.join(f'<p class="why" style="font-size:20px; margin:0;">{chip.format(t) if t else ""}{w}</p>' for t, w in causes)
+              + '</div>\n')
+    return f'<div class="cside" style="left:{left}px; top:{top}px; width:{width}px; gap:12px;">\n{o}</div>\n'
+
 
 
 LCOL, RCOL = (320, 570), (905, 570)
@@ -546,32 +553,38 @@ def map_slides():
     write('gpuwin', 'When does the GPU pay off?',
           'Time on the CPU ÷ time on the GPU, same algorithm, for <b>one diff of <i>K</i> files</b>.',
           gif_img('gpuwin', 'Animated maps over K = 1 to 100: speed-up of the GPU over the CPU for Myers and for bit-parallel, per file length and share of changed lines.', MAPH, 250)
-          + ana([(*LCOL, [(f'The CPU stays faster on {hk("long files")} with {hk("few changes")}, even with 100 files.',
-                            'Myers then walks the <i>N</i>&#160;+&#160;<i>M</i> equal lines one at a time. A GPU thread walks about 10× slower than a CPU core.')]),
-                 (*RCOL, [(f'The CPU stays faster on the {hk("longest files")} with {hk("many changes")}, even with 100 files.', BPWHY)])],
-                ),
+          + trends(128, 800, [
+                ('Long files, few changes → CPU, even at <i>K</i> = 100.', [('HARDWARE', 'A GPU thread walks the equal lines about 10× slower.')]),
+                ('Long files, many changes → GPU, a little.', [('HARDWARE', 'The warp shares the many diagonals of each round.')]),
+                ('Short files → CPU at small <i>K</i>, GPU at large <i>K</i>.', [('FIXED COST', 'The GPU’s 0.1 ms per diff is shared by the <i>K</i> files.')])])
+          + trends(960, 832, [
+                ('Long files, few changes → GPU, from <i>K</i> = 1.', [('HARDWARE', 'The wave keeps the 32 threads of the warp busy.')]),
+                ('Longest files, many changes → CPU, even at <i>K</i> = 100.', [('HARDWARE', 'The GPU computes wide bands slowly.')]),
+                ('Short files → CPU at small <i>K</i>, GPU at large <i>K</i>.', [('FIXED COST', 'The GPU’s 0.1 ms per diff is shared by the <i>K</i> files.')])]),
           f"Does the GPU pay off? Each cell: the CPU time divided by the GPU time, same algorithm; green, the GPU wins; the animation goes from diffs of one file to diffs of 100 files. "
           f"With one file, the GPU gets a single warp: Myers on the GPU wins {mg1[0]} of the {n} cells, bit-parallel on the GPU {bg1[0]}, up to {bg1[1]:.1f} times, on long files with a few percent changed. "
           f"Small files are deep red: the fixed cost of the GPU, about 0.1 to 0.2 milliseconds per diff, is more than the whole diff on the CPU. "
           f"With 20 files per diff, the GPU has 20 warps and the CPU 20 threads: the GPU now wins {mg20[0]} cells for Myers and {bg20[0]} for bit-parallel. "
           f"Then it tips: with 50 files bit-parallel on the GPU wins {bg50[0]} cells, with 100 files {bgm[0]}, up to {bgm[1]:.0f} times, and Myers on the GPU {mgm[0]}. "
           f"The reason is our machine: its CPU has 32 cores, so beyond 32 files the CPU barely gains, while the GPU has 72 multiprocessors and keeps gaining. "
-          f"A CPU with more cores would move this point.")
+          f"A CPU with more cores would move this point. A trap on short files: at large K the GPU beats our CPU threads, which are slower than one thread there; "
+          f"against one CPU thread the GPU wins only from about 400 lines.")
     c1, g1, c20 = wins('myers-cpu', 'bp-cpu', 1), wins('myers-gpu', 'bp-gpu', 1), wins('myers-cpu', 'bp-cpu', 20)
     write('algo', 'Which algorithm is faster?',
           'Time of Myers ÷ time of bit-parallel on the same device, for <b>one diff of <i>K</i> files</b>.',
           gif_img('algo', 'Animated maps over K = 1 to 100: speed-up of bit-parallel over Myers on the CPU and on the GPU.', MAPH, 250)
           + trends(128, 800, [
-                ('Long files, few changes → Myers.', 'ALGORITHM', 'Its extra work grows as <i>D</i>², bit&#8209;parallel’s as <i>M</i>·<i>D</i>.'),
-                ('Many changes → bit&#8209;parallel, by far.', 'ALGORITHM', '<i>D</i>² explodes.'),
-                ('Short files, few changes → close, moves with <i>K</i>.', 'FIXED COST', 'A few µs of work, starting the threads weighs more.')])
+                ('Long files, few changes → Myers.', [('ALGORITHM', 'Its extra work grows as <i>D</i>², bit&#8209;parallel’s as <i>M</i>·<i>D</i>.')]),
+                ('Many changes → bit&#8209;parallel, by far.', [('ALGORITHM', '<i>D</i>² explodes.')]),
+                ('Short files, few changes → close, moves with <i>K</i>.', [('FIXED COST', 'A few µs of work, the threads cost more than that.')])])
           + trends(960, 832, [
-                ('Short files → equal.', 'FIXED COST', 'The GPU’s 0.1 ms per diff outweighs both.'),
-                ('Long files, few changes → bit&#8209;parallel.', 'HARDWARE', 'Myers walks the equal lines on one slow GPU thread.'),
-                ('Many changes → bit&#8209;parallel, by far.', 'ALGORITHM', '<i>D</i>² explodes.')]),
+                ('Short files → equal.', [('FIXED COST', 'The GPU’s 0.1 ms per diff outweighs both.')]),
+                ('Long files, few changes → bit&#8209;parallel.', [('HARDWARE', 'Myers walks the equal lines on one slow GPU thread.')]),
+                ('Many changes → bit&#8209;parallel, by far.', [('ALGORITHM', '<i>D</i>² explodes.')])]),
           f"Next, the algorithm, each on the same device; green, bit-parallel wins. On the CPU, with one file per diff, bit-parallel wins {c1[0]} of the {n} cells, "
           f"up to {c1[1]:.0f} times with many changes, because its work follows the lines and not the changes; Myers keeps long files with 1 or 2 percent changed, by up to {c1[2]:.1f} times. "
-          f"On the GPU bit-parallel wins {g1[0]} cells. The map hardly moves with K: the algorithm matters inside each file, whatever the number of files.")
+          f"On the GPU bit-parallel wins {g1[0]} cells. The map hardly moves with K: the algorithm matters inside each file, whatever the number of files. "
+          f"The one corner that moves, short files with few changes, is not the algorithm: with a few microseconds of work per file, what we time there is the threads.")
     gmm = r_('git', 'myers-cpu', KM)
     bestm = cells_of(lambda L, p: tm(L, p, 'git', KM) / min(tm(L, p, v, KM) for v in VERS))
     gm1 = r_('git', 'myers-cpu', 20)
@@ -580,10 +593,13 @@ def map_slides():
     write('gain', 'How much faster than git?',
           'One diff of <i>K</i> files, git on one thread, one file after another. × shows how many times faster than git the version is.',
           gif_img('gain', 'Animated maps over K = 1 to 100: speed-up over git of Myers CPU with files in parallel, and of the fastest version.', MAPH, 250)
-          + ana([(*LCOL, [(f'git wins on {hk("small files")} with {hk("few changes")}, Myers CPU elsewhere once <i>K</i> grows.',
-                            'There git’s O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²) is a few µs per diff, less than sharing the files out to the threads (about 0.2 ms per diff at <i>K</i>&#160;=&#160;20).')]),
-                 (*RCOL, [(f'Much faster than git on {hk("long files")} with {hk("many changes")}, more and more as <i>K</i> grows.',
-                            'git is O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²) per file, one file after another. Bit-parallel grows only linearly with <i>D</i>, and threads or the GPU run the <i>K</i> files at once.')])]),
+          + trends(128, 800, [
+                ('Small files, few changes → git.', [('FIXED COST', 'A few µs per file, the threads cost more than that.')]),
+                ('Elsewhere → Myers CPU, more and more as <i>K</i> grows.', [('HARDWARE', 'The <i>K</i> files run on up to 32 cores at once.')])])
+          + trends(960, 832, [
+                ('Long files, many changes → much faster, more as <i>K</i> grows.', [('ALGORITHM', 'bit&#8209;parallel’s work grows as <i>M</i>·<i>D</i>, git’s as <i>D</i>².'),
+                                                                               ('HARDWARE', 'Threads or the GPU run the <i>K</i> files at once.')]),
+                ('Small files, few changes → close to git.', [('FIXED COST', 'Little work to save, the threads or the GPU cost more.')])]),
           f"How much faster than git as it is? Left, our first step only: git's own code with one thread per file. With one file it is git itself; with 20 files it gains up to {max(gm1):.1f} times, "
           f"but on small diffs it loses, by up to {1 / min(gm1):.1f} times: spreading such small diffs over threads costs more than it saves. "
           f"Right, the fastest of the versions: with one file it beats git by up to {max(best1):.0f} times, median {sorted(best1)[len(best1) // 2]:.1f}; "
@@ -599,9 +615,12 @@ def map_slides():
     write('choose', 'Which version should we use?',
           'The fastest of the five versions for one diff of <i>K</i> files. × shows how many times faster it is than the second.',
           gif_img('choose', 'Animated map over K = 1 to 100: the fastest of the five versions in each cell, shaded by its lead over the second.', 480, 250)
-          + ana([(400, 1120, [(f'git: {hk("few changes")}, on long files at <i>K</i> = 1, then on small files.', 'With <i>D</i> small, O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²) is little work. Threads and the GPU cost more than they bring.'),
-                                (f'Bit-parallel CPU: the {hk("longest files")} with {hk("many changes")}.', 'There the band is the whole table, and the GPU computes wide bands slowly.'),
-                                (f'Bit-parallel GPU: everything else, once <i>K</i> passes the 32 cores of the CPU.', 'Beyond 32 files the CPU has no core left, the GPU still runs all <i>K</i> files at once.')])], top=740),
+          + trends(400, 1120, [
+                ('git → few changes, on long files at <i>K</i> = 1, then on small files.', [('ALGORITHM', 'With <i>D</i> small, git has little work.'),
+                                                                                        ('FIXED COST', 'Threads and the GPU cost more than they bring.')]),
+                ('Bit&#8209;parallel CPU → short files at <i>K</i> = 1, the longest files with many changes at any <i>K</i>.', [('ALGORITHM', 'On short files, one thread of it beats git.'),
+                                                                                        ('HARDWARE', 'On wide bands the GPU is slow.')]),
+                ('Bit&#8209;parallel GPU → long files from <i>K</i> = 1, almost everything once <i>K</i> passes 32.', [('HARDWARE', 'The CPU has 32 cores, the GPU still runs all <i>K</i> files at once.')])], top=715),
           f"So which one? Each cell shows the fastest version; the deeper the colour, the larger its lead. With one file per diff, cells won: {say(1)}. "
           f"With 2 files: {say(2)}. With 20 files: {say(20)}. With 50 files: {say(50)}. With 100 files: {say(KM)}. "
           f"Up to 20 files, bit-parallel on the GPU spreads down to smaller files, git keeps small files with few changes, where threads cost more than they bring, "
@@ -694,9 +713,9 @@ def real_slide():
             + '\n'.join(o) + '\n</svg>\n'
             '<svg class="garrows fragment" data-fragment-index="1" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="The time of each version to diff all the commits of the sample, one after another.">\n'
             + '\n'.join(ob) + '\n</svg>\n'
-            + ana([(160, 760, [(f'Almost every file is {hk("short")} with {hk("few changes")}, in commits of {hk("a few files")}.', '→ Where git does well on the maps.')])], top=850)
-            + ana([(1000, 760, [('Only bit-parallel on one thread beats git.',
-                                 'Such small diffs are little work, and threads or the GPU cost more than they save. On one thread, bit-parallel is faster than Myers on short files, as on the maps.')])], top=850, idx=1))
+            + trends(160, 760, [(f'Almost every file is short with few changes, in commits of a few files.', [('', '→ Where git does well on the maps.')])], top=850)
+            + trends(1000, 780, [('Only bit&#8209;parallel on one thread beats git.', [('FIXED COST', 'Such small diffs are little work, threads or the GPU cost more.'),
+                                                                     ('ALGORITHM', 'On one thread, bit&#8209;parallel beats Myers on short files.')])], top=850, idx=1))
     med = sizes[len(sizes) // 2]
     p90 = sizes[int(0.9 * len(sizes))]
     few = sum(cnt[L][j] for L in LENS for j in range(2)) / tot
