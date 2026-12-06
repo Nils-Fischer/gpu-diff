@@ -382,6 +382,21 @@ def ana(cols, shared=None, top=780, idx=None):
     return o
 
 
+ZC = {'r': '#b91c1c', 'g': '#15803d', 'o': '#c2410c', 'n': '#5f6473'}
+
+
+def zones(left, width, formula, tiles, kline, top=728):
+    """complexity analysis under one map: the ratio of the two costs, then its limit in the
+    four corners of the map (tiles in map order: long-few, long-many, short-few, short-many,
+    each (colour key, zone, limit and winner)), then what K changes."""
+    t = ''.join(f'<div style="border:3px solid {ZC[k]}; padding:4px 10px; font-size:20px; line-height:1.3;">'
+                f'<b style="color:{ZC[k]}">{z}</b><br>{w}</div>' for k, z, w in tiles)
+    return (f'<div class="cside" style="left:{left}px; top:{top}px; width:{width}px; gap:8px;">\n'
+            f'<p class="claim" style="font-size:24px;">{formula}</p>\n'
+            f'<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">{t}</div>\n'
+            f'<p class="why" style="font-size:20px;">{kline}</p>\n</div>\n')
+
+
 LCOL, RCOL = (320, 570), (905, 570)
 BPWHY = 'With many changes the band is the whole table, and the GPU computes wide bands slowly: they take almost all its time.'   # under the right map
 
@@ -537,11 +552,18 @@ def map_slides():
     write('algo', 'Which algorithm is faster?',
           'Time of Myers ÷ time of bit-parallel on the same device, for <b>one diff of <i>K</i> files</b>.',
           gif_img('algo', 'Animated maps over K = 1 to 100: speed-up of bit-parallel over Myers on the CPU and on the GPU.', MAPH, 250)
-          + ana([(*LCOL, [(f'Myers wins on {hk("long files")} with {hk("few changes")}, whatever <i>K</i>.',
-                            'Both read the <i>N</i>&#160;+&#160;<i>M</i> lines, then Myers adds about <i>D</i>², bit-parallel <i>M</i>·<i>D</i>&#160;÷&#160;64. With few changes <i>D</i>² stays the smaller. On short files, reading the lines dominates both.')]),
-                 (*RCOL, [(f'Equal on {hk("small files")} with {hk("few changes")}.',
-                            'Both diffs take a few µs. The GPU’s fixed cost, about 0.1 ms per diff, outweighs them.'),
-                                 ('Bit-parallel wins everywhere else, on both devices.', '')])]),
+          + zones(128, 760, 'Myers ÷ bit&#8209;parallel ≈ (<i>N</i>+<i>M</i>+<i>D</i>²÷2) ÷ (<i>N</i>+<i>M</i>+<i>M</i>·<i>D</i>÷32)',
+                  [('r', 'Long, few changes', '<i>D</i>²÷2 &lt; <i>M</i>·<i>D</i>÷32 → Myers'),
+                   ('g', 'Long, many changes', '<i>D</i>²÷2 ≫ <i>M</i>·<i>D</i>÷32 → bit&#8209;parallel, by far'),
+                   ('o', 'Short, few changes', '<i>N</i>+<i>M</i> dominates → about equal'),
+                   ('g', 'Short, many changes', '<i>D</i>²÷2 &gt; <i>M</i>·<i>D</i>÷32 → bit&#8209;parallel')],
+                  'Only the orange corner moves with <i>K</i>. Its few µs of work weigh less than sharing the files out to the threads.')
+          + zones(912, 880, 'Myers ÷ bit&#8209;parallel ≈ (<i>c</i>+<i>N</i>+<i>M</i>+<i>D</i>²÷64) ÷ (<i>c</i>+<i>M</i>+<i>M</i>·<i>D</i>÷512)',
+                  [('g', 'Long, few changes', 'Myers walks <i>N</i>+<i>M</i> on one thread → bit&#8209;parallel'),
+                   ('g', 'Long, many changes', '<i>D</i>²÷64 ≫ <i>M</i>·<i>D</i>÷512 → bit&#8209;parallel, by far'),
+                   ('n', 'Short, few changes', '<i>c</i> dominates → about equal'),
+                   ('g', 'Short, many changes', '<i>c</i> still weighs → bit&#8209;parallel, a little')],
+                  '<i>c</i> = the GPU fixed cost, about 0.1 ms per diff. <i>K</i> hardly moves this map.'),
           f"Next, the algorithm, each on the same device; green, bit-parallel wins. On the CPU, with one file per diff, bit-parallel wins {c1[0]} of the {n} cells, "
           f"up to {c1[1]:.0f} times with many changes, because its work follows the lines and not the changes; Myers keeps long files with 1 or 2 percent changed, by up to {c1[2]:.1f} times. "
           f"On the GPU bit-parallel wins {g1[0]} cells. The map hardly moves with K: the algorithm matters inside each file, whatever the number of files.")
