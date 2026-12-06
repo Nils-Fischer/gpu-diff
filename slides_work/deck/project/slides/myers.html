@@ -1,64 +1,99 @@
 <section id="myers" class="content" data-transition="magic">
 <p class="chapter">1 – INTRODUCTION</p>
 <p class="title">How does git diff one file?</p>
-<div id="fa" class="code" style="left:180px; top:380px;">
-<p class="chead">old file, <i>N</i> = 6 lines</p>
-<p class="cline">&#160;&#160;&#160;def total(items):</p>
-<p class="cline">&#160;&#160;&#160;&#160;&#160;&#160;&#160;s = 0</p>
-<p class="cline">&#160;&#160;&#160;&#160;&#160;&#160;&#160;for x in items:</p>
-<p class="cline">&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;s += x</p>
-<p class="cline">&#160;&#160;&#160;&#160;&#160;&#160;&#160;print(s)</p>
-<p class="cline">&#160;&#160;&#160;&#160;&#160;&#160;&#160;return s</p>
-</div>
-<div id="fb" class="code" style="left:790px; top:380px;">
-<p class="chead">new file, <i>M</i> = 5 lines</p>
-<p class="cline">&#160;&#160;&#160;def total(items):</p>
-<p class="cline">&#160;&#160;&#160;&#160;&#160;&#160;&#160;s = 0</p>
-<p class="cline">&#160;&#160;&#160;&#160;&#160;&#160;&#160;for x in items.values():</p>
-<p class="cline">&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;s += x</p>
-<p class="cline">&#160;&#160;&#160;&#160;&#160;&#160;&#160;return s</p>
-</div>
-<div id="ka0" class="hl hl-good" style="left:182px; top:442px;"></div>
-<div id="ka1" class="hl hl-good" style="left:182px; top:498px;"></div>
-<div id="ka3" class="hl hl-good" style="left:182px; top:610px;"></div>
-<div id="ka5" class="hl hl-good" style="left:182px; top:722px;"></div>
-<div id="kb0" class="hl hl-good" style="left:792px; top:442px;"></div>
-<div id="kb1" class="hl hl-good" style="left:792px; top:498px;"></div>
-<div id="kb3" class="hl hl-good" style="left:792px; top:610px;"></div>
-<div id="kb4" class="hl hl-good" style="left:792px; top:666px;"></div>
-<div id="ra2" class="hl hl-bad" style="left:182px; top:554px;"></div>
-<div id="ra4" class="hl hl-bad" style="left:182px; top:666px;"></div>
-<div id="ab2" class="hl hl-add" style="left:792px; top:554px;"></div>
-<p id="lo0" class="cla" style="left:198px; top:442px;">A</p>
-<p id="lo1" class="cla" style="left:198px; top:498px;">B</p>
-<p id="lo2" class="cla" style="left:198px; top:554px;">C</p>
-<p id="lo3" class="cla" style="left:198px; top:610px;">D</p>
-<p id="lo4" class="cla" style="left:198px; top:666px;">E</p>
-<p id="lo5" class="cla" style="left:198px; top:722px;">F</p>
-<p id="ln0" class="cla" style="left:808px; top:442px;">A</p>
-<p id="ln1" class="cla" style="left:808px; top:498px;">B</p>
-<p id="ln2" class="cla" style="left:808px; top:554px;">X</p>
-<p id="ln3" class="cla" style="left:808px; top:610px;">D</p>
-<p id="ln4" class="cla" style="left:808px; top:666px;">F</p>
-<svg class="garrows fragment" data-fragment-index="1" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="The kept lines A, B, D, F linked from the old file to the new file.">
-<path d="M680,470 L790,470" stroke="#15803d" stroke-width="4" fill="none"/>
-<path d="M680,526 L790,526" stroke="#15803d" stroke-width="4" fill="none"/>
-<path d="M680,638 L790,638" stroke="#15803d" stroke-width="4" fill="none"/>
-<path d="M680,750 L790,694" stroke="#15803d" stroke-width="4" fill="none"/>
+<div id="fa" class="tframe" style="left:194px; top:468px; width:112px; height:440px;"></div>
+<div id="fb" class="tframe" style="left:410px; top:324px; width:548px; height:76px;"></div>
+<p class="tcorner" style="left:200px; top:330px;">old \ new</p>
+<p id="ln0" class="thnew" style="left:416px; top:330px;">A</p>
+<p id="ln1" class="thnew" style="left:524px; top:330px;">B</p>
+<p id="ln2" class="thnew" style="left:632px; top:330px;">X</p>
+<p id="ln3" class="thnew" style="left:740px; top:330px;">D</p>
+<p id="ln4" class="thnew" style="left:848px; top:330px;">F</p>
+<p id="lo0" class="thold" style="left:200px; top:474px;">A</p>
+<p id="lo1" class="thold" style="left:200px; top:546px;">B</p>
+<p id="lo2" class="thold" style="left:200px; top:618px;">C</p>
+<p id="lo3" class="thold" style="left:200px; top:690px;">D</p>
+<p id="lo4" class="thold" style="left:200px; top:762px;">E</p>
+<p id="lo5" class="thold" style="left:200px; top:834px;">F</p>
+<div class="te" style="left:308px; top:402px;"></div>
+<div class="te" style="left:416px; top:402px;"></div>
+<div class="te" style="left:524px; top:402px;"></div>
+<div class="te" style="left:632px; top:402px;"></div>
+<div class="te" style="left:740px; top:402px;"></div>
+<div class="te" style="left:848px; top:402px;"></div>
+<div class="te" style="left:308px; top:474px;"></div>
+<div class="te" style="left:416px; top:474px;"></div>
+<div class="te" style="left:524px; top:474px;"></div>
+<div class="te" style="left:632px; top:474px;"></div>
+<div class="te" style="left:740px; top:474px;"></div>
+<div class="te" style="left:848px; top:474px;"></div>
+<div class="te" style="left:308px; top:546px;"></div>
+<div class="te" style="left:416px; top:546px;"></div>
+<div class="te" style="left:524px; top:546px;"></div>
+<div class="te" style="left:632px; top:546px;"></div>
+<div class="te" style="left:740px; top:546px;"></div>
+<div class="te" style="left:848px; top:546px;"></div>
+<div class="te" style="left:308px; top:618px;"></div>
+<div class="te" style="left:416px; top:618px;"></div>
+<div class="te" style="left:524px; top:618px;"></div>
+<div class="te" style="left:632px; top:618px;"></div>
+<div class="te" style="left:740px; top:618px;"></div>
+<div class="te" style="left:848px; top:618px;"></div>
+<div class="te" style="left:308px; top:690px;"></div>
+<div class="te" style="left:416px; top:690px;"></div>
+<div class="te" style="left:524px; top:690px;"></div>
+<div class="te" style="left:632px; top:690px;"></div>
+<div class="te" style="left:740px; top:690px;"></div>
+<div class="te" style="left:848px; top:690px;"></div>
+<div class="te" style="left:308px; top:762px;"></div>
+<div class="te" style="left:416px; top:762px;"></div>
+<div class="te" style="left:524px; top:762px;"></div>
+<div class="te" style="left:632px; top:762px;"></div>
+<div class="te" style="left:740px; top:762px;"></div>
+<div class="te" style="left:848px; top:762px;"></div>
+<div class="te" style="left:308px; top:834px;"></div>
+<div class="te" style="left:416px; top:834px;"></div>
+<div class="te" style="left:524px; top:834px;"></div>
+<div class="te" style="left:632px; top:834px;"></div>
+<div class="te" style="left:740px; top:834px;"></div>
+<div class="te" style="left:848px; top:834px;"></div>
+<p class="tv fragment" data-fragment-index="1" style="left:308px; top:402px;">0</p>
+<p class="tv fragment" data-fragment-index="1" style="left:416px; top:474px;">0</p>
+<p class="tv fragment" data-fragment-index="1" style="left:524px; top:546px;">0</p>
+<p class="tv fragment" data-fragment-index="2" style="left:524px; top:618px;">1</p>
+<p class="tv fragment" data-fragment-index="2" style="left:632px; top:546px;">1</p>
+<p class="tv fragment" data-fragment-index="3" style="left:524px; top:690px;">2</p>
+<p class="tv fragment" data-fragment-index="3" style="left:632px; top:618px;">2</p>
+<p class="tv fragment" data-fragment-index="3" style="left:740px; top:690px;">2</p>
+<p class="tv fragment" data-fragment-index="3" style="left:740px; top:546px;">2</p>
+<p class="tv fragment" data-fragment-index="4" style="left:848px; top:546px;">3</p>
+<p class="tv fragment" data-fragment-index="4" style="left:848px; top:690px;">3</p>
+<p class="tv fragment" data-fragment-index="4" style="left:740px; top:762px;">3</p>
+<p class="tv fragment" data-fragment-index="4" style="left:848px; top:834px;">3</p>
+<svg class="garrows fragment" data-fragment-index="4" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="The shortest path: A and B kept, C removed, X added, D kept, E removed, F kept.">
+<defs>
+<marker id="my-ar-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#15803d"/></marker>
+<marker id="my-ar-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker>
+<marker id="my-ar-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#016bb4"/></marker>
+</defs>
+<path d="M380,448 L552,564" stroke="#15803d" stroke-width="6" stroke-opacity="0.85" fill="none" marker-end="url(#my-ar-g)"/>
+<path d="M574,604 L574,624" stroke="#b91c1c" stroke-width="6" stroke-opacity="0.85" fill="none" marker-end="url(#my-ar-r)"/>
+<path d="M600,650 L656,650" stroke="#016bb4" stroke-width="6" stroke-opacity="0.85" fill="none" marker-end="url(#my-ar-b)"/>
+<path d="M704,664 L768,708" stroke="#15803d" stroke-width="6" stroke-opacity="0.85" fill="none" marker-end="url(#my-ar-g)"/>
+<path d="M790,748 L790,768" stroke="#b91c1c" stroke-width="6" stroke-opacity="0.85" fill="none" marker-end="url(#my-ar-r)"/>
+<path d="M812,808 L876,852" stroke="#15803d" stroke-width="6" stroke-opacity="0.85" fill="none" marker-end="url(#my-ar-g)"/>
 </svg>
-<p class="dbadge fragment" data-fragment-index="2" style="left:576px; top:564px;"><i>d</i> = 1</p>
-<p class="dbadge fragment" data-fragment-index="2" style="left:688px; top:564px;"><i>d</i> = 2</p>
-<p class="dbadge fragment" data-fragment-index="2" style="left:576px; top:676px;"><i>d</i> = 3</p>
-<div class="gpanel" style="left:1316px; width:476px; top:120px;">
-<div class="card">
+<div class="gpanel" style="left:1010px; width:782px; top:240px;">
+<div class="card tight">
 <p class="card-title">Myers’ algorithm (1986)</p>
-<p class="sentence"><i>N</i>, <i>M</i>: number of lines of the old and the new file.</p>
-<p class="sentence fragment" data-fragment-index="1">The kept lines are the <b>longest common subsequence</b>, of length <i>L</i>.</p>
-<p class="sentence fragment" data-fragment-index="1" style="white-space:nowrap;">Removed: <i>N</i> − <i>L</i><br>Added: <i>M</i> − <i>L</i><br>Changes: <b><i>D</i> = <i>N</i> + <i>M</i> − 2<i>L</i></b></p>
-<p class="sentence fragment" data-fragment-index="2">Myers tries <i>d</i>&#160;=&#160;0,&#160;1,&#160;2&#160;… changes and stops when it reaches the end of both files: <i>d</i>&#160;=&#160;<i>D</i>, here&#160;3.<br>Cost: <b style="white-space:nowrap;">O((<i>N</i> + <i>M</i>) · <i>D</i>)</b></p>
-<p class="sentence fragment" data-fragment-index="3">In git, this is <b>git diff --minimal</b>, run on the CPU.</p>
+<p class="sentence">Old file down the side (<i>N</i>&#160;=&#160;6 lines), new file across (<i>M</i>&#160;=&#160;5). A step on the diagonal keeps a line, for free. A step down removes a line, a step right adds one.</p>
+<p class="sentence">A minimal diff is the path to the bottom-right corner with the fewest steps off the diagonal.</p>
+<p class="sentence fragment" data-fragment-index="1">Round <i>d</i>&#160;=&#160;0,&#160;1,&#160;2&#160;…: every diagonal takes one more change, then slides along equal lines for free. A cell shows the round that reached it.</p>
+<p class="sentence fragment" data-fragment-index="4">Round 3 reaches the corner: <b><i>D</i>&#160;=&#160;3</b> changes. <span style="color:#15803d">Kept</span>, <span style="color:#b91c1c">removed</span>, <span style="color:#016bb4">added</span>.</p>
+<p class="sentence fragment" data-fragment-index="5">Only cells near the path are visited, 13 of the 42. Cost: <b style="white-space:nowrap;">O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²)</b>, at worst O((<i>N</i>&#160;+&#160;<i>M</i>)·<i>D</i>).</p>
+<p class="sentence fragment" data-fragment-index="5">In git, this is <b>git diff --minimal</b>, run on the CPU.</p>
 </div>
 </div>
 <div class="pageno"></div>
-<aside>Zoom on one file. How does git diff it? N and M are the number of lines of the old and the new file. The kept lines, linked in green, form the longest common subsequence; call its length L, here 4. Every other old line is removed, N minus L, and every other new line is added, M minus L. So the number of changes D is N plus M minus 2 L. Myers' algorithm tries 0 changes, then 1, then 2, and so on, and stops when it reaches the end of both files: that number is D. Here, with no change it follows A and B; the first change removes C, the second adds X, then D comes for free, and the third removes E: 3 changes, the end. Its cost is N plus M times D. This is what git diff --minimal runs, on the CPU.</aside>
+<aside>Zoom on one file, and the table every minimal diff works on: the old file down the side, the new file across. A path from the top-left corner to the bottom-right corner is a diff: a diagonal step keeps a line and is free, a step down removes a line, a step right adds one. The minimal diff is the path with the fewest steps off the diagonal. Myers searches it by rounds. Round 0: with no change, it slides along A and B. Round 1: each diagonal takes one change, removing C or adding X, and nothing more slides. Round 2: removing C and adding X lets D slide for free. Round 3: removing E lets F slide, and we reach the corner: 3 changes, the minimum, because every earlier round failed. The diagonals of a round do not depend on each other: that is what we will run in parallel. Myers never fills the table: it only visits cells near the path, 13 of 42 here. Its slides read each line about once, and its rounds take about D squared steps, so in practice N plus M plus D squared; at worst N plus M times D. This is what git diff --minimal runs, on the CPU.</aside>
 </section>

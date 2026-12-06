@@ -5,11 +5,11 @@
 <img src="/_blob/bf8b456c5fb6a13800f4ff549e215949" alt="Animated maps over K = 1 to 100: speed-up of the GPU over the CPU for Myers and for bit-parallel, per file length and share of changed lines." style="position:absolute; left:128px; top:250px; width:1664px; height:520px; object-fit:contain;">
 <div class="cside" style="left:320px; top:780px; width:570px;">
 <p class="claim">The CPU stays faster on <span style="color:#016bb4">long files</span> with <span style="color:#016bb4">few changes</span>, even with 100 files.</p>
-<p class="why">Myers is O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²) with <i>D</i> small. Its time goes to the <i>N</i>&#160;+&#160;<i>M</i> equal lines, walked one at a time, and a CPU core walks faster than a GPU thread.</p>
+<p class="why">Myers then walks the <i>N</i>&#160;+&#160;<i>M</i> equal lines one at a time. A GPU thread walks about 10× slower than a CPU core.</p>
 </div>
 <div class="cside" style="left:905px; top:780px; width:570px;">
 <p class="claim">The CPU stays faster on the <span style="color:#016bb4">longest files</span> with <span style="color:#016bb4">many changes</span>, even with 100 files.</p>
-<p class="why">Bit-parallel is O((<i>N</i>&#160;+&#160;<i>M</i>)·<i>D</i>&#160;÷&#160;64), its band is about <i>D</i> wide. With <i>D</i> this large, the band the GPU tries first is too narrow. Running it again, wider, takes almost all the GPU’s time.</p>
+<p class="why">With many changes the band is the whole table, and the GPU computes wide bands slowly: they take almost all its time.</p>
 </div>
 <div class="pageno"></div>
 <aside>Does the GPU pay off? Each cell: the CPU time divided by the GPU time, same algorithm; green, the GPU wins; the animation goes from diffs of one file to diffs of 100 files. With one file, the GPU gets a single warp: Myers on the GPU wins 14 of the 63 cells, bit-parallel on the GPU 15, up to 3.5 times, on long files with a few percent changed. Small files are deep red: the fixed cost of the GPU, about 0.1 to 0.2 milliseconds per diff, is more than the whole diff on the CPU. With 20 files per diff, the GPU has 20 warps and the CPU 20 threads: the GPU now wins 25 cells for Myers and 32 for bit-parallel. Then it tips: with 50 files bit-parallel on the GPU wins 60 cells, with 100 files 61, up to 7 times, and Myers on the GPU 56. The reason is our machine: its CPU has 32 cores, so beyond 32 files the CPU barely gains, while the GPU has 72 multiprocessors and keeps gaining. A CPU with more cores would move this point.</aside>

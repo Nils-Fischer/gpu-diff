@@ -5,14 +5,12 @@
 <img src="/_blob/9a8aa6579f6350b7d6d4a65e4ac2f1d6" alt="Animated maps over K = 1 to 100: speed-up of bit-parallel over Myers on the CPU and on the GPU." style="position:absolute; left:128px; top:250px; width:1664px; height:520px; object-fit:contain;">
 <div class="cside" style="left:320px; top:780px; width:570px;">
 <p class="claim">Myers wins on <span style="color:#016bb4">long files</span> with <span style="color:#016bb4">few changes</span>, whatever <i>K</i>.</p>
-<p class="why">Myers is O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²), bit-parallel O((<i>N</i>&#160;+&#160;<i>M</i>)·<i>D</i>&#160;÷&#160;64). Few changes keep <i>D</i>² small. On short files, fixed costs decide.</p>
+<p class="why">Both read the <i>N</i>&#160;+&#160;<i>M</i> lines, then Myers adds about <i>D</i>², bit-parallel <i>M</i>·<i>D</i>&#160;÷&#160;64. With few changes <i>D</i>² stays the smaller. On short files, reading the lines dominates both.</p>
 </div>
 <div class="cside" style="left:905px; top:780px; width:570px;">
-<p class="claim">Myers wins on <span style="color:#016bb4">small files</span> with <span style="color:#016bb4">few changes</span>, by a little.</p>
-<p class="why">Both are about O(<i>N</i>&#160;+&#160;<i>M</i>) there, a few µs. The GPU’s fixed cost, about 0.1 ms per diff, hides the difference.</p>
-</div>
-<div class="cside" style="left:220px; top:960px; width:1365px;">
-<p class="claim" style="text-align:center;">Bit-parallel wins everywhere else.</p>
+<p class="claim">Equal on <span style="color:#016bb4">small files</span> with <span style="color:#016bb4">few changes</span>.</p>
+<p class="why">Both diffs take a few µs. The GPU’s fixed cost, about 0.1 ms per diff, outweighs them.</p>
+<p class="claim">Bit-parallel wins everywhere else, on both devices.</p>
 </div>
 <div class="pageno"></div>
 <aside>Next, the algorithm, each on the same device; green, bit-parallel wins. On the CPU, with one file per diff, bit-parallel wins 53 of the 63 cells, up to 350 times with many changes, because its work follows the lines and not the changes; Myers keeps long files with 1 or 2 percent changed, by up to 3.7 times. On the GPU bit-parallel wins 56 cells. The map hardly moves with K: the algorithm matters inside each file, whatever the number of files.</aside>

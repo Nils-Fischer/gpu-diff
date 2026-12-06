@@ -7,7 +7,7 @@
 <p class="claim">git: <span style="color:#016bb4">few changes</span>, on long files at <i>K</i> = 1, then on small files.</p>
 <p class="why">With <i>D</i> small, O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²) is little work. Threads and the GPU cost more than they bring.</p>
 <p class="claim">Bit-parallel CPU: the <span style="color:#016bb4">longest files</span> with <span style="color:#016bb4">many changes</span>.</p>
-<p class="why"><i>D</i> is wider than the band the GPU tries first, so it runs them again, wider.</p>
+<p class="why">There the band is the whole table, and the GPU computes wide bands slowly.</p>
 <p class="claim">Bit-parallel GPU: everything else, once <i>K</i> passes the 32 cores of the CPU.</p>
 <p class="why">Beyond 32 files the CPU has no core left, the GPU still runs all <i>K</i> files at once.</p>
 </div>

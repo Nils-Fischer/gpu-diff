@@ -1,6 +1,8 @@
 <section id="dptable" class="content">
 <p class="chapter">2 – OUR IDEAS</p>
 <p class="title">Another algorithm: bit-parallel</p>
+<div id="fa" class="tframe" style="left:194px; top:468px; width:112px; height:440px;"></div>
+<div id="fb" class="tframe" style="left:410px; top:324px; width:548px; height:76px;"></div>
 <p class="tcorner" style="left:200px; top:330px;">old \ new</p>
 <p id="ln0" class="thnew" style="left:416px; top:330px;">A</p>
 <p id="ln1" class="thnew" style="left:524px; top:330px;">B</p>
@@ -69,18 +71,14 @@
 <p class="tlcs fragment" data-fragment-index="6" style="left:844px; top:326px;">F</p>
 <div class="gpanel" style="left:1010px; width:782px; top:240px;">
 <div class="card tight">
-<p class="sentence">A cell: the length of the longest common subsequence (<b>LCS</b>) of the old lines down to its row and the new lines up to its column.</p>
+<p class="sentence">The same table, now filled in full. A cell: the length of the longest common subsequence (<b>LCS</b>) of the old lines down to its row and the new lines up to its column.</p>
 <p class="sentence"><b>Same letter:</b> the cell up-left + 1.<br><b>Different:</b> the larger of the cell above and the cell on the left.</p>
 <p class="sentence fragment" data-fragment-index="5">Bottom right: <b>LCS = 4</b>, so <i>D</i> = 6 + 5 − 2 · 4 = <b>3</b> changes, as Myers.</p>
 <p class="sentence fragment" data-fragment-index="6">Walking back from the corner gives the LCS itself, <b><span style="color:#15803d">A&#160;B&#160;D&#160;F</span></b>: the kept lines, so the minimal diff.</p>
-<table class="cost fragment" data-fragment-index="7">
-<tr><th></th><th>Myers</th><th>Bit-parallel</th></tr>
-<tr><td>Worst case</td><td>O((<i>N</i>&#160;+&#160;<i>M</i>)·<i>D</i>)</td><td>O((<i>N</i>&#160;+&#160;<i>M</i>)·<i>D</i>&#160;÷&#160;64)</td></tr>
-<tr><td>In practice</td><td>O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²)</td><td>O((<i>N</i>&#160;+&#160;<i>M</i>)·<i>D</i>&#160;÷&#160;64)</td></tr>
-</table>
-<p class="sentence fragment" data-fragment-index="7">Bit-parallel fills only a band about <i>D</i> wide around the diagonal, 64 rows per instruction.</p>
+<p class="sentence fragment" data-fragment-index="7">Every cell: <i>N</i>·<i>M</i>. But down a column a cell grows by 0 or 1: one bit per row, so one 64-bit word computes 64 rows at once, <i>N</i>·<i>M</i>&#160;÷&#160;64.</p>
+<p class="sentence fragment" data-fragment-index="7">Few changes keep the path near the diagonal: only a band about <i>D</i> wide is filled. Cost: <b style="white-space:nowrap;">O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>M</i>·<i>D</i>&#160;÷&#160;64)</b>, cheaper than Myers once <i>D</i>&#160;&gt;&#160;<i>M</i>&#160;÷&#160;64.</p>
 </div>
 </div>
 <div class="pageno"></div>
-<aside>Our first idea is another algorithm for the same diff. The letters of the two files go to the edges of a table: the old file down the side, the new file along the top, with a row and a column of zeros. A cell holds the length of the longest common subsequence of the old lines down to its row and the new lines up to its column. Two rules fill it. Same letter: take the cell up-left and add one. Different letters: take the larger of the cell above and the cell on the left. We fill it column by column: A, B, X, D, F. Bottom right we read 4, so 3 changes, the same answer as Myers. And walking back from the corner gives the common subsequence itself, A, B, D, F: the kept lines, so the minimal diff. Each column only needs the one before: that is what we will run in parallel. Last, the cost, with the same letters. Myers is (N + M) times D at worst, but in practice about N + M + D squared, because with few changes its rounds are short. Bit-parallel fills only a band about D wide around the diagonal, 64 rows per instruction: (N + M) times D divided by 64, in every case. So bit-parallel should win when D is large, Myers when D is small next to N.</aside>
+<aside>Our first idea is another algorithm for the same diff. It works on the same table as Myers, the old file down the side, the new file along the top, plus a row and a column of zeros, but it fills every cell. A cell holds the length of the longest common subsequence of the old lines down to its row and the new lines up to its column. Two rules fill it. Same letter: take the cell up-left and add one. Different letters: take the larger of the cell above and the cell on the left. We fill it column by column: A, B, X, D, F. Bottom right we read 4, so 3 changes, the same answer as Myers. And walking back from the corner gives the common subsequence itself, A, B, D, F: the kept lines, so the minimal diff. Each column only needs the one before: that is what we will run in parallel. Last, the cost. Bit-parallel fills every cell, N times M, where Myers only visited cells near the path. But down a column a cell grows by 0 or 1, so a column is one bit per row, and one 64-bit word computes 64 rows at once with a few instructions: N times M divided by 64. And with few changes the path stays near the diagonal: a cell far from it would need many changes, so only a band about D wide is filled. That gives N plus M plus M times D divided by 64. Compared with Myers' N plus M plus D squared: bit-parallel is cheaper once D is larger than M divided by 64.</aside>
 </section>
