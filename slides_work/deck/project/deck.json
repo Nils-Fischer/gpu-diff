@@ -18,11 +18,12 @@
     "problem",
     "many",
     "myers",
-    "steps",
     "dptable",
+    "steps",
     "between",
     "inside",
     "data",
+    "results",
     "algo",
     "gpuwin",
     "choose",
@@ -34,11 +35,11 @@
   ],
   "sections": {
     "s1": {
-      "description": "The problem: what a minimal diff is, a diff of K files that git runs one after another, and Myers inside one file.",
+      "description": "The problem: what a minimal diff is, a diff of K files that git runs one after another, Myers inside one file, and another algorithm, bit-parallel.",
       "start": "cover"
     },
     "s2": {
-      "description": "Where a diff can run in parallel: the five versions, the bit-parallel algorithm, parallelism between the files of a diff and inside one file.",
+      "description": "Where a diff can run in parallel: the five versions, parallelism between the files of a diff and inside each file.",
       "start": "steps"
     },
     "s3": {
@@ -47,7 +48,7 @@
     },
     "s4": {
       "description": "Results over K: which algorithm, when the GPU pays off, the fastest version, and the gain over git.",
-      "start": "algo"
+      "start": "results"
     },
     "s5": {
       "description": "In real life: git’s last 1,000 commits, and large diffs between releases.",

@@ -340,8 +340,7 @@ def write(sid, title, lead, body, notes, chap=CHAP):
     open(f'{proj}/slides/{sid}.html', 'w').write(f"""<section id="{sid}" class="content">
 <p class="chapter">{chap}</p>
 <p class="title">{title}</p>
-<p class="ginfo" style="left:128px; top:214px; width:1664px;">{lead}</p>
-{body}<div class="pageno"></div>
+{f'<p class="ginfo" style="left:128px; top:214px; width:1664px;">{lead}</p>' + chr(10) if lead else ''}{body}<div class="pageno"></div>
 <aside>{notes}</aside>
 </section>
 """)
@@ -429,21 +428,21 @@ def data_slide():
             + svg(' fragment', '200 pairs in every cell.', n200, 3)
             + svg(' fragment', 'Each cell: 200 / K diffs of K files.', nk, 4)
             + '<div class="gpanel" style="left:1100px; top:300px; width:692px;">\n<div class="card tight">\n'
-            '<p class="sentence">Pairs of <b>real files</b>: the old files of git’s last 1,000 commits.</p>\n'
-            '<p class="sentence fragment" data-fragment-index="1">Cut to <b>exactly</b> 100 … 25,600 lines.</p>\n'
+            '<p class="sentence">Pairs of <b>real files</b>: the old files of git’s last 1,000 commits, put end to end.</p>\n'
+            '<p class="sentence fragment" data-fragment-index="1">Evened out: for each length, <b>200 files</b> cut to <b>exactly</b> 100 … 25,600 lines.</p>\n'
             '<p class="sentence fragment" data-fragment-index="2">Rewritten with git’s own hunks until <b>1 to 80 %</b> of the lines change.</p>\n'
-            '<p class="sentence fragment" data-fragment-index="3"><b>200 pairs</b> per cell: samples, to average the noise.</p>\n'
+            '<p class="sentence fragment" data-fragment-index="3"><b>200 pairs</b> per cell: samples, to average out the noise.</p>\n'
             '<p class="sentence fragment" data-fragment-index="4">Cut into <b>200 / <i>K</i> diffs of <i>K</i> files</b>, run <b>one after another</b>. Parallel only inside a diff.</p>\n'
-            '<p class="sentence fragment" data-fragment-index="5">For <i>K</i> = 1, 2, 5, 10, 20, 50 and 100. Measured: the time of <b>one diff</b>, the median of 5 rounds (3 or 1 for runs over 15 or 60 s) divided by the number of diffs.</p>\n'
+            '<p class="sentence fragment" data-fragment-index="5">For <i>K</i> = 1, 2, 5, 10, 20, 50 and 100.</p>\n'
+            '<p class="sentence fragment" data-fragment-index="5"><b>Measured:</b> the time of one diff, averaged over all the diffs of the cell.</p>\n'
             '</div>\n</div>\n')
-    write('data', 'What is our test dataset?',
-          'Pairs of real files, sorted by length and by share of changed lines, then cut into diffs of <i>K</i> files.', body,
+    write('data', 'What is our test dataset?', '', body,
           f"Our test dataset. We start from real files: the old files of git's last 1,000 commits. "
-          "We cut them into files of exactly 100 lines, 200, and so on up to 25,600 lines. "
+          "We put them end to end and evened them out: for each length, 200 files cut to exactly 100 lines, 200, and so on up to 25,600 lines. "
           "Then we rewrite each file with git's own hunks until 1 to 80 percent of its lines change. That gives a grid, and each cell holds 200 pairs. "
           "These pairs are samples, not one big diff. So we cut the 200 pairs of a cell into diffs of K files, 200 over K diffs, run one after another, like successive commits; "
           "each version may only work in parallel inside one diff. And we do this for K equal 1, 2, 5, 10, 20, 50 and 100: one layer of the grid per K. "
-          "We report the time of one diff.", chap='3 – OUR TEST DATASET')
+          "We report the time of one diff, averaged over all the diffs of the cell; each measure is the median of 5 rounds, or 3 or 1 for runs over 15 or 60 seconds.", chap='3 – OUR TEST DATASET')
 
 
 def wins(a, b, K):
@@ -528,7 +527,11 @@ def map_slides():
           + (f"Myers on the GPU wins only {share[KM]['myers-gpu']} cells, at 100 files." if share[KM].get('myers-gpu') else "Myers on the GPU never wins."))
 
 
-REAL_CELLS = 'results/batch-951296.out'   # scripts/real_cells.py: the real files of git-log on the grid
+REAL_CELLS_K = 'results/real_cells_k.tsv'   # scripts/real_cells_k.py: the real files of git-log on the grid, median K
+
+
+def kgrid_real_pcts():
+    return [1.0, 2.0, 4.9, 9.8, 19.6, 39.5, 77.4]   # as scripts/real_cells.py
 REAL_SIZES = 'data/commits.sizes'   # group sizes of git's last 1,000 commits (994 with files), as on the server
 BARS = [('git', 'git (1 thread)'), ('bp-cpu-1', 'Bit-parallel CPU, 1 thread'), ('bp-cpu', 'Bit-parallel CPU, thread per file'),
         ('myers-cpu', 'Myers CPU, thread per file'), ('bp-gpu', 'Bit-parallel GPU'), ('myers-gpu', 'Myers GPU')]
@@ -555,41 +558,59 @@ def real_runs():
 def real_slide():
     t, st = real_runs()
     sizes = sorted(int(x) for x in open(REAL_SIZES).read().split())
-    lines = open(REAL_CELLS).read().split('\n')
-    cnt = {int(ln.split('\t')[0]): [int(x) for x in ln.split('\t')[1:]] for ln in lines[2:2 + len(LENS)]}
+    # scripts/real_cells_k.py: per cell, the real files that fall in it and the median K of their commits
+    rk = [ln.split('\t') for ln in open(REAL_CELLS_K).read().split('\n')[1:] if ln.strip()]
+    cnt = {L: [0] * len(PCTS) for L in LENS}
+    medk = {L: [None] * len(PCTS) for L in LENS}
+    for r in rk:
+        L, c = int(r[0]), [f'{p:g}' for p in kgrid_real_pcts()].index(r[1])
+        cnt[L][c] = int(r[2])
+        medk[L][c] = float(r[3]) if r[3] else None
     tot = sum(sum(v) for v in cnt.values())
-    win = best_cells(VERS, 1)[1]
+    KMAXR = 8
+    def kfill(k):
+        return mix('#016bb4', 0.12 + 0.88 * min(1, math.log2(k) / math.log2(KMAXR)))
     rows = []
     for i, L in enumerate(LENS):
         row = []
         for j, p in enumerate(PCTS):
             c = cnt[L][j]
             if not c:
-                row.append(('#f4f5f8', '#000000', ''))
+                row.append(('#f4f5f8', '#5f6473', '0 %'))
                 continue
             sh = 100 * c / tot
-            a = 0.22 + 0.78 * min(1, math.log10(1 + sh) / math.log10(1 + 15))
-            row.append((mix(HUE[win[i][j][0]], a), '#ffffff' if a > 0.5 else '#000000', f'{sh:.0f} %' if sh >= 0.5 else '&lt;1 %'))
+            a = 0.12 + 0.88 * min(1, math.log2(medk[L][j]) / math.log2(KMAXR))
+            row.append((kfill(medk[L][j]), '#ffffff' if a > 0.5 else '#000000', f'{sh:.0f} %' if sh >= 0.5 else '&lt;1 %'))
         rows.append(row)
-    keys = [v for v in VERS if any(win[i][j][0] == v and cnt[L][j] for i, L in enumerate(LENS) for j in range(len(PCTS)))]
     DY = 50
-    o = [best_legend(300 + DY, keys, x=250), grid_svg(330, 400 + DY, '', rows, 66, 40, 18),
-         f'<text x="{330 + 7 * 33}" y="{370 + DY}" text-anchor="middle" font-size="26" font-weight="700" fill="#000">Where their {tot:,} files fall</text>']
+    o = [grid_svg(330, 400 + DY, '', rows, 66, 40, 18),
+         f'<text x="{330 + 7 * 33}" y="{370 + DY}" text-anchor="middle" font-size="26" font-weight="700" fill="#000">Where their {tot:,} files fall (% of the files)</text>']
+    lx = 250
+    o.append(f'<text x="{lx}" y="{309 + DY}" font-size="24" font-weight="600" fill="#000">Colour: median <tspan font-style="italic">K</tspan> of their commits</text>')
+    for n, k in enumerate((1, 2, 4, 8)):
+        x = lx + 420 + n * 70
+        o.append(f'<rect x="{x}" y="{286 + DY}" width="34" height="30" fill="{kfill(k)}"/>')
+        o.append(f'<text x="{x + 40}" y="{309 + DY}" font-size="24" fill="#000">{k}</text>')
     ob = []
     bars = [(v, lab, t[v]) for v, lab in BARS if v in t]
-    bx, by, bw, bh, gap = 1320, 400 + DY, 360, 44, 22
-    top = max(x[2] for x in bars)
-    ob.append(f'<text x="{bx - 260 + (bw + 260) / 2}" y="{370 + DY}" text-anchor="middle" font-size="26" font-weight="700" fill="#000">Time per commit with each version (mean)</text>')
+    bx, by, bw, bh, gap = 1300, 400 + DY, 330, 44, 22
+    ncom = len(sizes)
+    top = max(x[2] for x in bars) * ncom
+    best = min(bars, key=lambda x: x[2])[0]
+    ob.append(f'<text x="{bx - 260 + (bw + 260) / 2}" y="{370 + DY}" text-anchor="middle" font-size="26" font-weight="700" fill="#000">On this sample: all {ncom} commits, one after another</text>')
     for i, (v, lab, ms) in enumerate(bars):
         y = by + i * (bh + gap)
-        w = bw * ms / top
+        tot_ms = ms * ncom
+        w = bw * tot_ms / top
         cpu1 = v == 'bp-cpu-1'
-        ob.append(f'<text x="{bx - 16}" y="{y + bh / 2 + 9}" text-anchor="end" font-size="24" font-weight="{700 if v == "git" else 400}" fill="#000">{lab}</text>')
+        bold = 700 if v in ('git', best) else 400
+        ob.append(f'<text x="{bx - 16}" y="{y + bh / 2 + 9}" text-anchor="end" font-size="24" font-weight="{bold}" fill="#000">{lab}</text>')
         ob.append(f'<rect x="{bx}" y="{y}" width="{w:.1f}" height="{bh}" fill="{BARHUE[v] if not cpu1 else "#ffffff"}" stroke="{BARHUE[v]}" stroke-width="3"/>')
-        ob.append(f'<text x="{bx + w + 12:.1f}" y="{y + bh / 2 + 9}" font-size="24" font-weight="700" fill="#000">{ms:.2f} ms</text>')
-    body = ('<svg class="garrows" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="Real commits: where their files fall on the grid, coloured by the fastest version for one file.">\n'
+        ob.append(f'<text x="{bx + w + 12:.1f}" y="{y + bh / 2 + 9}" font-size="24" font-weight="700" fill="#000">{tot_ms:.0f} ms'
+                  + (f'<tspan fill="#15803d">  fastest</tspan>' if v == best else '') + '</text>')
+    body = ('<svg class="garrows" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="Real commits: where their files fall on the grid, as a share of the files, coloured by the median number of files of their commits.">\n'
             + '\n'.join(o) + '\n</svg>\n'
-            '<svg class="garrows fragment" data-fragment-index="1" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="The mean time per commit of each version.">\n'
+            '<svg class="garrows fragment" data-fragment-index="1" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="The time of each version to diff all the commits of the sample, one after another.">\n'
             + '\n'.join(ob) + '\n</svg>\n')
     med = sizes[len(sizes) // 2]
     p90 = sizes[int(0.9 * len(sizes))]
@@ -600,9 +621,9 @@ def real_slide():
           f'{int(float(st[2])):,} lines, {float(st[5]):.1f} % changed.',
           body,
           f"Finally, real commits. We diffed git's last 1,000 commits one after another, each commit one diff: {len(sizes)} diffs with {sum(sizes):,} files. "
-          f"Half of the commits change a single file, 90 percent at most {p90}, the largest {sizes[-1]}. First, where their files fall on our grid, coloured by the fastest version for one file: "
-          f"{100 * few:.0f} percent have 2 percent of their lines changed or less. Then, on the click, what each of our versions would take: the measured mean time per commit. "
-          + ', '.join(f"{SPOKEN[v]} {say_ms(ms)}" for v, lab, ms in order) + ". "
+          f"Half of the commits change a single file, 90 percent at most {p90}, the largest {sizes[-1]}. First, where their files fall on our grid, in percent of the files; the colour is the median number of files K of their commits, from 1 to 8: "
+          f"{100 * few:.0f} percent have 2 percent of their lines changed or less, and K stays small. Then, on the click, what each of our versions would take for the whole sample, the {len(sizes)} commits one after another: "
+          + ', '.join(f"{SPOKEN[v]} {ms * len(sizes):.0f} milliseconds" for v, lab, ms in order) + ". "
           f"A commit is a fraction of a millisecond of work. One thread per file costs more than it saves, and it is not the start of the threads: kept spinning, they give "
           f"{say_ms(t['myers-cpu-spin'])} and {say_ms(t['bp-cpu-spin'])}. The GPU's fixed cost alone is larger than git's whole diff. "
           f"The winner is the better algorithm on one thread: bit-parallel on the CPU, {t['git'] / t['bp-cpu-1']:.1f} times faster than git. "

@@ -1,7 +1,6 @@
 <section id="data" class="content">
 <p class="chapter">3 – OUR TEST DATASET</p>
 <p class="title">What is our test dataset?</p>
-<p class="ginfo" style="left:128px; top:214px; width:1664px;">Pairs of real files, sorted by length and by share of changed lines, then cut into diffs of <i>K</i> files.</p>
 <svg class="garrows fragment" data-fragment-index="5" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="Layers behind the grid, one per number of files per diff K, from 1 to 100.">
 <rect x="450" y="330" width="532" height="396" fill="#deecf5" stroke="#7fb3dc" stroke-width="2"/>
 <rect x="430" y="350" width="532" height="396" fill="#d6e7f3" stroke="#7fb3dc" stroke-width="2"/>
@@ -195,14 +194,15 @@
 </svg>
 <div class="gpanel" style="left:1100px; top:300px; width:692px;">
 <div class="card tight">
-<p class="sentence">Pairs of <b>real files</b>: the old files of git’s last 1,000 commits.</p>
-<p class="sentence fragment" data-fragment-index="1">Cut to <b>exactly</b> 100 … 25,600 lines.</p>
+<p class="sentence">Pairs of <b>real files</b>: the old files of git’s last 1,000 commits, put end to end.</p>
+<p class="sentence fragment" data-fragment-index="1">Evened out: for each length, <b>200 files</b> cut to <b>exactly</b> 100 … 25,600 lines.</p>
 <p class="sentence fragment" data-fragment-index="2">Rewritten with git’s own hunks until <b>1 to 80 %</b> of the lines change.</p>
-<p class="sentence fragment" data-fragment-index="3"><b>200 pairs</b> per cell: samples, to average the noise.</p>
+<p class="sentence fragment" data-fragment-index="3"><b>200 pairs</b> per cell: samples, to average out the noise.</p>
 <p class="sentence fragment" data-fragment-index="4">Cut into <b>200 / <i>K</i> diffs of <i>K</i> files</b>, run <b>one after another</b>. Parallel only inside a diff.</p>
-<p class="sentence fragment" data-fragment-index="5">For <i>K</i> = 1, 2, 5, 10, 20, 50 and 100. Measured: the time of <b>one diff</b>, the median of 5 rounds (3 or 1 for runs over 15 or 60 s) divided by the number of diffs.</p>
+<p class="sentence fragment" data-fragment-index="5">For <i>K</i> = 1, 2, 5, 10, 20, 50 and 100.</p>
+<p class="sentence fragment" data-fragment-index="5"><b>Measured:</b> the time of one diff, averaged over all the diffs of the cell.</p>
 </div>
 </div>
 <div class="pageno"></div>
-<aside>Our test dataset. We start from real files: the old files of git's last 1,000 commits. We cut them into files of exactly 100 lines, 200, and so on up to 25,600 lines. Then we rewrite each file with git's own hunks until 1 to 80 percent of its lines change. That gives a grid, and each cell holds 200 pairs. These pairs are samples, not one big diff. So we cut the 200 pairs of a cell into diffs of K files, 200 over K diffs, run one after another, like successive commits; each version may only work in parallel inside one diff. And we do this for K equal 1, 2, 5, 10, 20, 50 and 100: one layer of the grid per K. We report the time of one diff.</aside>
+<aside>Our test dataset. We start from real files: the old files of git's last 1,000 commits. We put them end to end and evened them out: for each length, 200 files cut to exactly 100 lines, 200, and so on up to 25,600 lines. Then we rewrite each file with git's own hunks until 1 to 80 percent of its lines change. That gives a grid, and each cell holds 200 pairs. These pairs are samples, not one big diff. So we cut the 200 pairs of a cell into diffs of K files, 200 over K diffs, run one after another, like successive commits; each version may only work in parallel inside one diff. And we do this for K equal 1, 2, 5, 10, 20, 50 and 100: one layer of the grid per K. We report the time of one diff, averaged over all the diffs of the cell; each measure is the median of 5 rounds, or 3 or 1 for runs over 15 or 60 seconds.</aside>
 </section>

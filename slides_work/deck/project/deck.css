@@ -227,3 +227,16 @@ section.cover { padding: 0; }
 .cards3 .card { flex: 1; }
 .unitbox { display: flex; flex-direction: row; justify-content: center; }
 .ulab { color: #5f6473; font-size: 24px; text-align: center; }
+
+/* letters of the running example as their own boxes (they move into the LCS table) */
+.cla { position: absolute; width: 16px; height: 56px; font-family: 'JetBrains Mono', Consolas, monospace; font-size: 24px; line-height: 56px; font-weight: 700; color: var(--chapter); }
+/* LCS table */
+.tcorner, .thold, .thnew, .tz, .tc { position: absolute; box-sizing: border-box; width: 100px; height: 64px; text-align: center; font-size: 30px; line-height: 64px; }
+.tcorner { font-size: 22px; font-weight: 600; color: #5f6473; }
+.thold { background: var(--deep); color: var(--on-deep); font-weight: 800; font-family: 'JetBrains Mono', Consolas, monospace; }
+.thnew { background: var(--cover-light); color: var(--ink); font-weight: 800; font-family: 'JetBrains Mono', Consolas, monospace; }
+.tz { color: #9aa1b2; border: 2px solid var(--rule); font-family: 'JetBrains Mono', Consolas, monospace; }
+.tc { border: 2px solid var(--deep); background: var(--page); color: var(--ink); font-family: 'JetBrains Mono', Consolas, monospace; }
+.tc.tm { font-weight: 700; }
+.tc.tbit { color: var(--banner); background: var(--callout); font-weight: 800; }
+.tkept { position: absolute; box-sizing: border-box; width: 108px; height: 72px; border: 5px solid var(--good); }
