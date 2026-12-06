@@ -2,7 +2,7 @@
 <p class="chapter">3 – EVALUATION</p>
 <p class="title">How much faster than git?</p>
 <p class="ginfo" style="left:128px; top:214px; width:1664px;">Time of git (one thread, one file after another) ÷ time of the version, for <b>one diff of <i>K</i> files</b>.</p>
-<img src="/_blob/d0f8711a327a44594db0b85a11b1da0a" alt="Animated maps over K = 1 to 20: speed-up over git of Myers CPU with files in parallel, and of the fastest version." style="position:absolute; left:128px; top:270px; width:1664px; height:680px; object-fit:contain;">
+<img src="/_blob/b27e55c54293da7d409aebb970082644" alt="Animated maps over K = 1 to 100: speed-up over git of Myers CPU with files in parallel, and of the fastest version." style="position:absolute; left:128px; top:270px; width:1664px; height:680px; object-fit:contain;">
 <div class="pageno"></div>
-<aside>How much faster than git as it is? Left, our first step only: git's own code with one thread per file. With one file it is git itself; with 20 files it gains up to 16.2 times, but on small diffs it loses, by up to 5.7 times: spreading such small diffs over threads costs more than it saves. Right, the fastest of the versions: with one file it beats git by up to 345 times, median 3.0; with 20 files by up to 1029 times, median 9.6. The large gains are where many lines change.</aside>
+<aside>How much faster than git as it is? Left, our first step only: git's own code with one thread per file. With one file it is git itself; with 20 files it gains up to 16.6 times, but on small diffs it loses, by up to 5.7 times: spreading such small diffs over threads costs more than it saves. Right, the fastest of the versions: with one file it beats git by up to 350 times, median 3.0; with 20 files by up to 1344 times, median 9.6; with 100 files by up to 2194 times, median 32.0. The large gains are where many lines change.</aside>
 </section>

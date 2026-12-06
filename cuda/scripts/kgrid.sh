@@ -18,6 +18,8 @@
 #   3. times: rounds interleaved over all (version, K) of an input, so a
 #      disturbance hits all alike; 5 rounds (3 if a run takes over 15 s, 1 if
 #      over 60 s). Reported: the median of the rounds, total of all operations.
+# GIT=0 leaves git out of the times (measured by another job of the same
+# input); WARM=FILE does the untimed warm-up on FILE instead of the first input.
 # CUT="N FILE..." first writes the first N pairs of each FILE to $DATA/cut/
 # (scripts/batch_cut.py: <name>-kNNN.cases), for the cells too slow for 200.
 # Run from cuda/: ONLY="ladder/L00100-*.cases" sbatch scripts/kgrid.sbatch
@@ -122,11 +124,13 @@ med() { tr ' ' '\n' | grep -v '^$' | grep -v FAIL | sort -g | awk '{a[NR]=$1} EN
 need() { awk -v a="$1" 'BEGIN{print (a == "FAIL" ? 1 : (a + 0 > 60000 ? 1 : (a + 0 > 15000 ? 3 : 5)))}'; }
 printf 'input\tversion\tK\toperations\tmedian_ms\truns_ms\n' > "$OUT/times.tsv"
 # Warm-up (untimed): every tool once on the first input of the list.
-f=${INPUTS[0]}
+f=${WARM:-${INPUTS[0]}}
+[[ $f == /* ]] || f=$DATA/$f
 for v in git myers-gpu bp-cpu bp-gpu; do run $v 1 > /dev/null; done
 for f in "${INPUTS[@]}"; do
   name=${f#"$DATA"/}; name=${name%.cases}
-  jobs=("git 1")
+  jobs=()
+  [[ ${GIT:-1} == 0 ]] || jobs=("git 1")
   for k in $KS; do
     for v in ${VERSIONS:-myers-cpu myers-gpu bp-cpu bp-gpu}; do
       [[ $v == myers-cpu && $k == 1 ]] && continue

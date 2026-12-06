@@ -3,8 +3,8 @@ Usage: python3 build_k.py frames GIF_DIR RESULT_DIR...      GIF frames + tables
        python3 build_k.py slides PROJECT_DIR BLOBS.json RESULT_DIR...   slide files
 (BLOBS.json: {"<sid>": "/_blob/<id>"} of the assembled GIFs)
 
-Cell = 200 pairs of one file length x one share of changed lines (ladder/;
-three slow cells cut to 100 or 40 pairs, cut/). K = files per diff operation:
+Cell = 200 pairs of one file length x one share of changed lines (ladder/).
+K = files per diff operation:
 the pairs of a cell are cut into consecutive operations of K files, done one
 after another. Time = one operation (median total / operations).
 Writes the map GIF frames to GIF_DIR/frames-<sid>/ (+ <sid>.timing, as
@@ -23,7 +23,8 @@ gifdir = proj = place
 T = kgrid_table.load(dirs)
 LENS = [100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600]
 PCTS = [1, 2, 5, 10, 20, 40, 80]
-KS = [1, 2, 5, 10, 20]
+KS = [1, 2, 5, 10, 20, 50, 100]
+KM = KS[-1]   # largest K: 2 operations of 100 files per cell
 VERS = ['git', 'myers-cpu', 'myers-gpu', 'bp-cpu', 'bp-gpu']
 NAME = {'git': 'git', 'myers-cpu': 'Myers CPU', 'myers-gpu': 'Myers GPU', 'bp-cpu': 'Bit-parallel CPU', 'bp-gpu': 'Bit-parallel GPU'}
 HUE = {'bp-gpu': '#6d28d9', 'bp-cpu': '#0f766e', 'myers-gpu': '#1e3a8a', 'myers-cpu': '#0284c7', 'git': '#475569'}
@@ -375,7 +376,7 @@ SPOKEN = {'git': 'git', 'myers-cpu': 'Myers on the CPU', 'myers-gpu': 'Myers on 
 
 
 def npairs(L, p):
-    return {(25600, 80): 40, (12800, 80): 100, (25600, 40): 100}.get((L, p), 200)
+    return 200
 
 
 def data_slide():
@@ -398,15 +399,15 @@ def data_slide():
             '<p class="card-title">Real lines, real edits</p>\n'
             '<p class="sentence">The old files of git’s last 1,000 commits cut to <b>exactly</b> 100 … 25,600 lines, rewritten with git’s own hunks until 1 to 80 % of the lines change.</p>\n'
             '<p class="card-title">One diff = <i>K</i> files</p>\n'
-            '<p class="sentence">The pairs of a cell are <b>samples</b>, cut into diffs of <i>K</i> = 1, 2, 5, 10 or 20 files, run <b>one after another</b>. Parallel only inside a diff.</p>\n'
+            '<p class="sentence">The pairs of a cell are <b>samples</b>, cut into diffs of <i>K</i> = 1, 2, 5, 10, 20, 50 or 100 files, run <b>one after another</b>. Parallel only inside a diff.</p>\n'
             '<p class="card-title">Measured</p>\n'
-            '<p class="sentence">The time of <b>one diff</b>: the median of 5 rounds, divided by the number of diffs.</p>\n'
+            '<p class="sentence">The time of <b>one diff</b>: the median of 5 rounds (3 or 1 for runs over 15 or 60 s), divided by the number of diffs.</p>\n'
             '</div>\n</div>\n')
     write('data', 'Which file pairs do we diff?',
-          'A grid of 9 file lengths × 7 shares of changed lines; each cell holds 200 file pairs (the 3 slowest cells: 100 or 40).', body,
+          'A grid of 9 file lengths × 7 shares of changed lines; each cell holds 200 file pairs.', body,
           "Our inputs form a grid. We took the old files of git's last 1,000 commits and cut them into files of exactly 100 lines, 200, and so on up to 25,600 lines. "
-          "Then we rewrote each file with git's own hunks until 1 to 80 percent of its lines change. Each cell holds 200 pairs; the three slowest cells only 100 or 40, to fit the one-hour limit of the cluster. "
-          "The important point: these pairs are samples, not one big diff. We cut them into diffs of K files, K from 1 to 20, and run the diffs one after another, like successive commits. "
+          "Then we rewrote each file with git's own hunks until 1 to 80 percent of its lines change. Each cell holds 200 pairs. "
+          "The important point: these pairs are samples, not one big diff. We cut them into diffs of K files, K from 1 to 100, and run the diffs one after another, like successive commits. "
           "Each version may only work in parallel inside one diff. We report the time of one diff.")
 
 
@@ -420,19 +421,20 @@ def curve_slides():
     lo = {v: min(tm(100, p, v, 1) for p in PCTS) for v in VERS}
     g12 = (tm(12800, 1, 'git', 1), tm(12800, 80, 'git', 1))
     b12 = [tm(12800, p, 'bp-cpu', 1) for p in PCTS]
-    write('changes', 'What happens as the changes grow?',
-          'Time to diff <b>one file</b> (<i>K</i> = 1); the files double in length at each step, from 100 to 25,600 lines.',
+    write('changes', 'Why does Myers lose when many lines change?',
+          'Zoom on the map at <b>one file</b> per diff (<i>K</i> = 1): the time against the changes; the files double in length at each step, from 100 to 25,600 lines.',
           gif_img('changes', 'Animated chart: time of one file for git, Myers GPU, bit-parallel CPU and bit-parallel GPU against the share of changed lines, one step per file length.'),
-          f"The time to diff one single file, against the share of changed lines; the animation doubles the length at each step. "
+          f"Why does the map look like this? Here is a zoom at one file per diff: the time to diff one single file, against the share of changed lines; the animation doubles the length at each step. "
           f"On files of 100 lines, bit-parallel on the CPU needs {say_ms(lo['bp-cpu'])} at best and git {say_ms(lo['git'])}, "
           f"while both GPU versions need about {min(lo['bp-gpu'], lo['myers-gpu']):.2f} milliseconds at least: that is the fixed cost of the GPU, allocation, launch and copies. "
           f"As the files grow, git climbs with the changes: on 12,800 lines from {say_ms(g12[0])} at 1 percent to {say_ms(g12[1])} at 80 percent. "
           f"Bit-parallel on the CPU grows far less, {max(b12) / min(b12):.1f} times at most, because its work follows the lines, not the changes. "
           f"Bit-parallel on the GPU drops below it on long files once a few percent of the lines change.")
-    write('sizes', 'What happens as the files grow?',
-          'Time to diff <b>one file</b> (<i>K</i> = 1); each step is a share of changed lines, from 1 to 80 %.',
+    write('sizes', 'Why does the GPU lose on small files?',
+          'Zoom on the map at <b>one file</b> per diff (<i>K</i> = 1): the time against the file length; each step is a share of changed lines, from 1 to 80 %.',
           gif_img('sizes', 'Animated chart: time of one file for the four versions against the file length, one step per share of changed lines.'),
-          "The same times, now against the length of the file, one step per share of changed lines. "
+          f"Why? Again a zoom at one file per diff, now against the length of the file, one step per share of changed lines. "
+          f"Both GPU curves start on a floor of about {min(lo['bp-gpu'], lo['myers-gpu']):.2f} milliseconds, the fixed cost of the GPU, far above the CPU on small files. "
           f"With 1 percent changed, git stays the fastest on long files: {say_ms(tm(25600, 1, 'git', 1))} for 25,600 lines, "
           f"against {say_ms(tm(25600, 1, 'bp-gpu', 1))} for bit-parallel on the GPU. "
           f"As the changes grow, git and Myers on the GPU rise steeply, and the two bit-parallel curves stay low: at 80 percent and 6,400 lines, "
@@ -442,31 +444,38 @@ def curve_slides():
 def map_slides():
     n = len(LENS) * len(PCTS)
     mg1, bg1, mg20, bg20 = wins('myers-cpu', 'myers-gpu', 1), wins('bp-cpu', 'bp-gpu', 1), wins('myers-cpu', 'myers-gpu', 20), wins('bp-cpu', 'bp-gpu', 20)
+    mgm, bgm = wins('myers-cpu', 'myers-gpu', KM), wins('bp-cpu', 'bp-gpu', KM)
+    bg50 = wins('bp-cpu', 'bp-gpu', 50)
     write('gpuwin', 'When does the GPU pay off?',
           'Time on the CPU ÷ time on the GPU, same algorithm, for <b>one diff of <i>K</i> files</b>.',
-          gif_img('gpuwin', 'Animated maps over K = 1 to 20: speed-up of the GPU over the CPU for Myers and for bit-parallel, per file length and share of changed lines.'),
-          f"Does the GPU pay off? Each cell: the CPU time divided by the GPU time, same algorithm; green, the GPU wins; the animation goes from diffs of one file to diffs of 20 files. "
+          gif_img('gpuwin', 'Animated maps over K = 1 to 100: speed-up of the GPU over the CPU for Myers and for bit-parallel, per file length and share of changed lines.'),
+          f"Does the GPU pay off? Each cell: the CPU time divided by the GPU time, same algorithm; green, the GPU wins; the animation goes from diffs of one file to diffs of 100 files. "
           f"With one file, the GPU gets a single warp: Myers on the GPU wins {mg1[0]} of the {n} cells, bit-parallel on the GPU {bg1[0]}, up to {bg1[1]:.1f} times, on long files with a few percent changed. "
           f"Small files are deep red: the fixed cost of the GPU, about 0.1 to 0.2 milliseconds per diff, is more than the whole diff on the CPU. "
           f"With 20 files per diff, the GPU has 20 warps and the CPU 20 threads: the GPU now wins {mg20[0]} cells for Myers and {bg20[0]} for bit-parallel. "
-          f"Bit-parallel on the GPU still loses on long files where most lines change: the diff leaves its window of 32 words and it runs again, wider.")
+          f"Then it tips: with 50 files bit-parallel on the GPU wins {bg50[0]} cells, with 100 files {bgm[0]}, up to {bgm[1]:.0f} times, and Myers on the GPU {mgm[0]}. "
+          f"The reason is our machine: its CPU has 32 cores, so beyond 32 files the CPU barely gains, while the GPU has 72 multiprocessors and keeps gaining. "
+          f"A CPU with more cores would move this point.")
     c1, g1, c20 = wins('myers-cpu', 'bp-cpu', 1), wins('myers-gpu', 'bp-gpu', 1), wins('myers-cpu', 'bp-cpu', 20)
     write('algo', 'Which algorithm is faster?',
           'Time of Myers ÷ time of bit-parallel on the same device, for <b>one diff of <i>K</i> files</b>.',
-          gif_img('algo', 'Animated maps over K = 1 to 20: speed-up of bit-parallel over Myers on the CPU and on the GPU.'),
+          gif_img('algo', 'Animated maps over K = 1 to 100: speed-up of bit-parallel over Myers on the CPU and on the GPU.'),
           f"Next, the algorithm, each on the same device; green, bit-parallel wins. On the CPU, with one file per diff, bit-parallel wins {c1[0]} of the {n} cells, "
           f"up to {c1[1]:.0f} times with many changes, because its work follows the lines and not the changes; Myers keeps long files with 1 or 2 percent changed, by up to {c1[2]:.1f} times. "
           f"On the GPU bit-parallel wins {g1[0]} cells. The map hardly moves with K: the algorithm matters inside each file, whatever the number of files.")
+    gmm = r_('git', 'myers-cpu', KM)
+    bestm = cells_of(lambda L, p: tm(L, p, 'git', KM) / min(tm(L, p, v, KM) for v in VERS))
     gm1 = r_('git', 'myers-cpu', 20)
     best1 = cells_of(lambda L, p: tm(L, p, 'git', 1) / min(tm(L, p, v, 1) for v in VERS))
     best20 = cells_of(lambda L, p: tm(L, p, 'git', 20) / min(tm(L, p, v, 20) for v in VERS))
     write('gain', 'How much faster than git?',
           'Time of git (one thread, one file after another) ÷ time of the version, for <b>one diff of <i>K</i> files</b>.',
-          gif_img('gain', 'Animated maps over K = 1 to 20: speed-up over git of Myers CPU with files in parallel, and of the fastest version.'),
+          gif_img('gain', 'Animated maps over K = 1 to 100: speed-up over git of Myers CPU with files in parallel, and of the fastest version.'),
           f"How much faster than git as it is? Left, our first step only: git's own code with one thread per file. With one file it is git itself; with 20 files it gains up to {max(gm1):.1f} times, "
           f"but on small diffs it loses, by up to {1 / min(gm1):.1f} times: spreading such small diffs over threads costs more than it saves. "
           f"Right, the fastest of the versions: with one file it beats git by up to {max(best1):.0f} times, median {sorted(best1)[len(best1) // 2]:.1f}; "
-          f"with 20 files by up to {max(best20):.0f} times, median {sorted(best20)[len(best20) // 2]:.1f}. The large gains are where many lines change.")
+          f"with 20 files by up to {max(best20):.0f} times, median {sorted(best20)[len(best20) // 2]:.1f}; with 100 files by up to {max(bestm):.0f} times, median {sorted(bestm)[len(bestm) // 2]:.1f}. "
+          f"The large gains are where many lines change.")
     share = {K: {} for K in KS}
     for K in KS:
         for row in best_cells(VERS, K)[1]:
@@ -476,11 +485,12 @@ def map_slides():
         return ', '.join(f"{NAME[v]} {c}" for v, c in sorted(share[K].items(), key=lambda kv: -kv[1]))
     write('choose', 'Which version should we use?',
           'The fastest of the five versions for one diff of <i>K</i> files; the number: how many times faster than the second.',
-          gif_img('choose', 'Animated map over K = 1 to 20: the fastest of the five versions in each cell, shaded by its lead over the second.'),
+          gif_img('choose', 'Animated map over K = 1 to 100: the fastest of the five versions in each cell, shaded by its lead over the second.'),
           f"So which one? Each cell shows the fastest version; the deeper the colour, the larger its lead. With one file per diff, cells won: {say(1)}. "
-          f"With 2 files: {say(2)}. With 20 files: {say(20)}. "
-          f"Bit-parallel on the GPU spreads down to smaller files as K grows; git keeps small files with few changes, where threads cost more than they bring; "
-          f"bit-parallel on the CPU keeps the cells where most lines change. Myers on the GPU never wins.")
+          f"With 2 files: {say(2)}. With 20 files: {say(20)}. With 50 files: {say(50)}. With 100 files: {say(KM)}. "
+          f"Up to 20 files, bit-parallel on the GPU spreads down to smaller files, git keeps small files with few changes, where threads cost more than they bring, "
+          f"and bit-parallel on the CPU keeps the cells where most lines change. From 50 files, more than the 32 cores of our CPU, bit-parallel on the GPU takes almost the whole map. "
+          + (f"Myers on the GPU wins only {share[KM]['myers-gpu']} cells, at 100 files." if share[KM].get('myers-gpu') else "Myers on the GPU never wins."))
 
 
 REAL_CELLS = 'results/batch-951296.out'   # scripts/real_cells.py: the real files of git-log on the grid
@@ -618,7 +628,7 @@ def trust_slide():
 </div>
 <div class="pcblock pc-bad">
 <p class="pc-t">What to keep in mind</p>
-<p class="pc-l"><b>One machine</b> – a 2018 GPU (TITAN RTX) against a 64-core CPU: other chips move the borders.</p>
+<p class="pc-l"><b>One machine</b> – a 2018 GPU (TITAN RTX, 72 multiprocessors) against a CPU of 32 cores (64 threads): other chips move the borders.</p>
 <p class="pc-l"><b>The timer</b> – from the lines in memory to the diff: reading the files and starting the GPU are not counted.</p>
 <p class="pc-l"><b>Threads always on</b> – our CPU versions give every file its own thread, even when one thread would be faster.</p>
 <p class="pc-l"><b>Next steps</b> – several warps per file, AVX for bit-parallel on the CPU, a lower fixed cost on the GPU.</p>
@@ -629,7 +639,7 @@ def trust_slide():
 <p class="chapter">4 – WHAT WE LEARNED</p>
 <p class="title">Can we trust these results?</p>
 {body}<div class="pageno"></div>
-<aside>Can we trust these numbers? What holds: every diff of our three versions has git's minimal cost and is valid, measured with and without groups, and with no memory error. The comparison is fair to git: we use git's own code, the way git runs it, on one thread, one file after another, and every version diffs exactly the same groups of files. The grid is controlled, one exact length and share of changes per cell, and we checked the conclusions on 1,000 real commits and on three release diffs. What to keep in mind: one machine, a 2018 GPU against a 64-core CPU, so other chips would move the borders. The timer starts with the lines in memory: reading the files and starting the GPU are not counted. Our CPU versions always give each file its own thread, even where one thread would be faster, so on small diffs they lose to git for that reason alone. And the next steps: several warps per file, so that one large file can fill more of the GPU; vector instructions for bit-parallel on the CPU; and a lower fixed cost on the GPU.</aside>
+<aside>Can we trust these numbers? What holds: every diff of our three versions has git's minimal cost and is valid, measured with and without groups, and with no memory error. The comparison is fair to git: we use git's own code, the way git runs it, on one thread, one file after another, and every version diffs exactly the same groups of files. The grid is controlled, one exact length and share of changes per cell, and we checked the conclusions on 1,000 real commits and on three release diffs. What to keep in mind: one machine, a 2018 GPU against a CPU of 32 cores, so other chips would move the borders: beyond 32 files per diff our CPU barely gains, while the GPU keeps gaining. The timer starts with the lines in memory: reading the files and starting the GPU are not counted. Our CPU versions always give each file its own thread, even where one thread would be faster, so on small diffs they lose to git for that reason alone. And the next steps: several warps per file, so that one large file can fill more of the GPU; vector instructions for bit-parallel on the CPU; and a lower fixed cost on the GPU.</aside>
 </section>
 """)
 
