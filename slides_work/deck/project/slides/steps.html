@@ -1,15 +1,14 @@
 <section id="steps" class="content">
 <p class="chapter">2 – OUR IDEAS</p>
 <p class="title">Where can a diff run in parallel?</p>
-<p class="lead">One <b>diff operation</b> (one commit, say) diffs <i>K</i> files. It can run in parallel <b>between its files</b> and <b>inside one file</b>.</p>
 <div class="body">
 <div class="stgrid">
 <p class="sthead"></p><p class="sthead">Between the <i>K</i> files</p><p class="sthead">Inside one file</p>
 <div class="stname"><p class="badge">0</p><p class="stv">git today</p></div><p class="stc">one file after another</p><p class="stc">one thread</p>
 <div class="stname fragment" data-fragment-index="1"><p class="badge">1</p><p class="stv">Myers CPU</p></div><p class="stc fragment" data-fragment-index="1"><b>one CPU thread per file</b></p><p class="stc fragment" data-fragment-index="1">one thread</p>
-<div class="stname fragment" data-fragment-index="2"><p class="badge">2</p><p class="stv">Myers GPU</p></div><p class="stc fragment" data-fragment-index="2"><b>one warp per file</b></p><p class="stc fragment" data-fragment-index="2"><b>32 threads</b> share the diagonals of a round</p>
-<div class="stname fragment" data-fragment-index="3"><p class="badge">3</p><p class="stv">Bit-parallel CPU</p></div><p class="stc fragment" data-fragment-index="3"><b>one CPU thread per file</b> / one file after another</p><p class="stc fragment" data-fragment-index="3"><b>64 lines</b> per instruction (bits of a word)</p>
-<div class="stname fragment" data-fragment-index="4"><p class="badge">4</p><p class="stv">Bit-parallel GPU</p></div><p class="stc fragment" data-fragment-index="4"><b>one warp per file</b></p><p class="stc fragment" data-fragment-index="4"><b>32 threads</b> × 32 lines</p>
+<div class="stname fragment" data-fragment-index="1"><p class="badge">2</p><p class="stv">Myers GPU</p></div><p class="stc fragment" data-fragment-index="1"><b>one warp per file</b></p><p class="stc fragment" data-fragment-index="1"><b>32 threads</b> share the diagonals of a round</p>
+<div class="stname fragment" data-fragment-index="1"><p class="badge">3</p><p class="stv">Bit-parallel CPU</p></div><p class="stc fragment" data-fragment-index="1"><b>one CPU thread per file</b> / one file after another</p><p class="stc fragment" data-fragment-index="1"><b>64 lines</b> per instruction (bits of a word)</p>
+<div class="stname fragment" data-fragment-index="1"><p class="badge">4</p><p class="stv">Bit-parallel GPU</p></div><p class="stc fragment" data-fragment-index="1"><b>one warp per file</b></p><p class="stc fragment" data-fragment-index="1"><b>32 threads</b> × 32 lines</p>
 </div>
 </div>
 <div class="pageno"></div>

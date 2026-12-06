@@ -360,6 +360,19 @@ def concl(lines):
 MAPH = 560   # map GIF height when conclusions sit under it
 
 
+def sides(cols, top=790, idx=1):
+    """dash points under the panel they concern, all on one click: [(left, width, [(claim, why)])]"""
+    o = ''
+    for left, width, lines in cols:
+        o += (f'<div class="cside" style="left:{left}px; top:{top}px; width:{width}px;">\n'
+              + ''.join(f'<p class="dash fragment" data-fragment-index="{idx}">– <b>{a}</b> {b}</p>\n' for a, b in lines)
+              + '</div>\n')
+    return o
+
+
+LCOL, RCOL = (320, 580), (905, 580)   # under the left and the right map
+
+
 def cells_of(f):
     return [f(L, p) for L in LENS for p in PCTS]
 
@@ -437,12 +450,12 @@ def data_slide():
             + svg(' fragment', '200 pairs in every cell.', n200, 3)
             + svg(' fragment', 'Each cell: 200 / K diffs of K files.', nk, 4)
             + '<div class="gpanel" style="left:1100px; top:300px; width:692px;">\n<div class="card tight">\n'
-            '<p class="sentence">Pairs of <b>real files</b>: the old files of git’s last 1,000 commits, put end to end.</p>\n'
-            '<p class="sentence fragment" data-fragment-index="1">Evened out: for each length, <b>200 files</b> cut to <b>exactly</b> 100 … 25,600 lines.</p>\n'
-            '<p class="sentence fragment" data-fragment-index="2">Rewritten with git’s own hunks until <b>1 to 80 %</b> of the lines change.</p>\n'
-            '<p class="sentence fragment" data-fragment-index="3"><b>200 pairs</b> per cell: samples, to average out the noise.</p>\n'
-            '<p class="sentence fragment" data-fragment-index="4">Cut into <b>200 / <i>K</i> diffs of <i>K</i> files</b>, run <b>one after another</b>. Parallel only inside a diff.</p>\n'
-            '<p class="sentence fragment" data-fragment-index="5">For <i>K</i> = 1, 2, 5, 10, 20, 50 and 100.</p>\n'
+            '<p class="sentence kw"><b>Real files</b>: git’s last 1,000 commits</p>\n'
+            '<p class="sentence kw fragment" data-fragment-index="1"><b>Evened out</b>: 200 files cut by size</p>\n'
+            '<p class="sentence kw fragment" data-fragment-index="2"><b>Rewritten</b>: 1&#160;…&#160;80&#160;% of lines changed</p>\n'
+            '<p class="sentence kw fragment" data-fragment-index="3"><b>200 pairs</b> per cell</p>\n'
+            '<p class="sentence kw fragment" data-fragment-index="4">Cut into <b>diffs of <i>K</i> files</b>, one after another</p>\n'
+            '<p class="sentence kw fragment" data-fragment-index="5">For <b><i>K</i>&#160;=&#160;1&#160;…&#160;100</b></p>\n'
             '<p class="sentence fragment" data-fragment-index="5"><b>Measured:</b> the time of one diff, averaged over all the diffs of the cell.</p>\n'
             '</div>\n</div>\n')
     write('data', 'What is our test dataset?', '', body,
@@ -492,8 +505,8 @@ def map_slides():
     write('gpuwin', 'When does the GPU pay off?',
           'Time on the CPU ÷ time on the GPU, same algorithm, for <b>one diff of <i>K</i> files</b>.',
           gif_img('gpuwin', 'Animated maps over K = 1 to 100: speed-up of the GPU over the CPU for Myers and for bit-parallel, per file length and share of changed lines.', MAPH, 250)
-          + concl([('Even with 100 files, Myers stays faster on the CPU for long files with 1–2 % changed.', 'Few changes, few diagonals per round: most of the warp waits.'),
-                   ('And bit-parallel stays faster on the CPU for the longest files with many changes.', 'These diffs leave the band the GPU computes first, and it runs again, wider.')]),
+          + sides([(*LCOL, [('Long files with 1–2 % changed stay faster on the CPU,', 'even with 100 files: few changes, few diagonals per round, so most of the warp waits.')]),
+                   (*RCOL, [('The longest files with many changes stay faster on the CPU:', 'they leave the band the GPU computes first, and it runs again, wider.')])]),
           f"Does the GPU pay off? Each cell: the CPU time divided by the GPU time, same algorithm; green, the GPU wins; the animation goes from diffs of one file to diffs of 100 files. "
           f"With one file, the GPU gets a single warp: Myers on the GPU wins {mg1[0]} of the {n} cells, bit-parallel on the GPU {bg1[0]}, up to {bg1[1]:.1f} times, on long files with a few percent changed. "
           f"Small files are deep red: the fixed cost of the GPU, about 0.1 to 0.2 milliseconds per diff, is more than the whole diff on the CPU. "
@@ -505,8 +518,8 @@ def map_slides():
     write('algo', 'Which algorithm is faster?',
           'Time of Myers ÷ time of bit-parallel on the same device, for <b>one diff of <i>K</i> files</b>.',
           gif_img('algo', 'Animated maps over K = 1 to 100: speed-up of bit-parallel over Myers on the CPU and on the GPU.', MAPH, 250)
-          + concl([('On the CPU, Myers wins on long files with 1–2 % changed, whatever K.', 'Its work grows with the changes; bit-parallel’s with the length of the files.'),
-                   ('On the GPU, bit-parallel wins almost everywhere.', 'With few changes, Myers has few diagonals and most of the warp waits.')]),
+          + sides([(*LCOL, [('Myers wins long files with 1–2 % changed,', 'whatever <i>K</i>: its work grows with the changes, bit-parallel’s with the length.')]),
+                   (*RCOL, [('Bit-parallel wins almost everywhere:', 'with few changes, Myers has few diagonals and most of the warp waits.')])]),
           f"Next, the algorithm, each on the same device; green, bit-parallel wins. On the CPU, with one file per diff, bit-parallel wins {c1[0]} of the {n} cells, "
           f"up to {c1[1]:.0f} times with many changes, because its work follows the lines and not the changes; Myers keeps long files with 1 or 2 percent changed, by up to {c1[2]:.1f} times. "
           f"On the GPU bit-parallel wins {g1[0]} cells. The map hardly moves with K: the algorithm matters inside each file, whatever the number of files.")
@@ -518,8 +531,9 @@ def map_slides():
     write('gain', 'How much faster than git?',
           'Time of git (one thread, one file after another) ÷ time of the version, for <b>one diff of <i>K</i> files</b>.',
           gif_img('gain', 'Animated maps over K = 1 to 100: speed-up over git of Myers CPU with files in parallel, and of the fastest version.', MAPH, 250)
-          + concl([('One thread per file pays off only with many files, never on small files.', 'There, starting the threads costs more than the diff: it is slower than git.'),
-                   ('git stays the best where little work is left.', f'Elsewhere the fastest version gains up to {max(best1):.0f} times with one file, {max(bestm):,.0f} times with 100.')]),
+          + sides([(*LCOL, [('Pays off only with many files, never on small files:', 'starting the threads costs more than the diff.')]),
+                   (*RCOL, [(f'Up to {max(best1):.0f} times faster than git with one file,', f'{max(bestm):,.0f} times with 100.'),
+                            ('git stays the best where little work is left.', '')])]),
           f"How much faster than git as it is? Left, our first step only: git's own code with one thread per file. With one file it is git itself; with 20 files it gains up to {max(gm1):.1f} times, "
           f"but on small diffs it loses, by up to {1 / min(gm1):.1f} times: spreading such small diffs over threads costs more than it saves. "
           f"Right, the fastest of the versions: with one file it beats git by up to {max(best1):.0f} times, median {sorted(best1)[len(best1) // 2]:.1f}; "
@@ -535,9 +549,9 @@ def map_slides():
     write('choose', 'Which version should we use?',
           'The fastest of the five versions for one diff of <i>K</i> files; the number: how many times faster than the second.',
           gif_img('choose', 'Animated map over K = 1 to 100: the fastest of the five versions in each cell, shaded by its lead over the second.', 520, 250)
-          + concl([('git keeps the diffs with the least work:', 'long files with 1–2 % changed at K = 1, then small files with few changes, where threads and the GPU cost more than they bring.'),
-                   ('Bit-parallel on the CPU keeps the longest files with many changes,', 'where the GPU runs its band again.'),
-                   ('Bit-parallel on the GPU takes everything else', 'once K passes the 32 cores of the CPU.')]),
+          + sides([(400, 1120, [('git:', 'long files with 1–2 % changed at <i>K</i> = 1, then small files with few changes, where threads and the GPU cost more than they bring.'),
+                                ('Bit-parallel CPU:', 'the longest files with many changes, where the GPU reruns its band.'),
+                                ('Bit-parallel GPU:', 'everything else, once <i>K</i> passes the 32 cores of the CPU.')])]),
           f"So which one? Each cell shows the fastest version; the deeper the colour, the larger its lead. With one file per diff, cells won: {say(1)}. "
           f"With 2 files: {say(2)}. With 20 files: {say(20)}. With 50 files: {say(50)}. With 100 files: {say(KM)}. "
           f"Up to 20 files, bit-parallel on the GPU spreads down to smaller files, git keeps small files with few changes, where threads cost more than they bring, "
@@ -630,9 +644,11 @@ def real_slide():
             + '\n'.join(o) + '\n</svg>\n'
             '<svg class="garrows fragment" data-fragment-index="1" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="The time of each version to diff all the commits of the sample, one after another.">\n'
             + '\n'.join(ob) + '\n</svg>\n'
-            '<div class="concls" style="top:860px;">\n'
-            '<p class="concl"><b>Almost every file is short with few changes, in commits of a few files:</b> where git does well.</p>\n'
-            f'<p class="concl fragment" data-fragment-index="1"><b>Indeed, only bit-parallel on one thread beats git,</b> {t["git"] / t["bp-cpu-1"]:.1f} times faster.</p>\n'
+            '<div class="cside" style="left:160px; top:860px; width:760px;">\n'
+            '<p class="dash">– <b>Almost every file is short with few changes,</b> in commits of a few files: where git does well.</p>\n'
+            '</div>\n'
+            '<div class="cside" style="left:1000px; top:860px; width:760px;">\n'
+            f'<p class="dash fragment" data-fragment-index="1">– <b>Only bit-parallel on one thread beats git,</b> {t["git"] / t["bp-cpu-1"]:.1f} times faster.</p>\n'
             '</div>\n')
     med = sizes[len(sizes) // 2]
     p90 = sizes[int(0.9 * len(sizes))]

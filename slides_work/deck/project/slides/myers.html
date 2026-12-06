@@ -2,7 +2,7 @@
 <p class="chapter">1 – INTRODUCTION</p>
 <p class="title">How does git diff one file?</p>
 <div id="fa" class="code" style="left:180px; top:380px;">
-<p class="chead">old file</p>
+<p class="chead">old file, <i>N</i> = 6 lines</p>
 <p class="cline">&#160;&#160;&#160;def total(items):</p>
 <p class="cline">&#160;&#160;&#160;&#160;&#160;&#160;&#160;s = 0</p>
 <p class="cline">&#160;&#160;&#160;&#160;&#160;&#160;&#160;for x in items:</p>
@@ -11,7 +11,7 @@
 <p class="cline">&#160;&#160;&#160;&#160;&#160;&#160;&#160;return s</p>
 </div>
 <div id="fb" class="code" style="left:790px; top:380px;">
-<p class="chead">new file</p>
+<p class="chead">new file, <i>M</i> = 5 lines</p>
 <p class="cline">&#160;&#160;&#160;def total(items):</p>
 <p class="cline">&#160;&#160;&#160;&#160;&#160;&#160;&#160;s = 0</p>
 <p class="cline">&#160;&#160;&#160;&#160;&#160;&#160;&#160;for x in items.values():</p>
@@ -40,22 +40,25 @@
 <p id="ln2" class="cla" style="left:808px; top:554px;">X</p>
 <p id="ln3" class="cla" style="left:808px; top:610px;">D</p>
 <p id="ln4" class="cla" style="left:808px; top:666px;">F</p>
-<svg class="garrows" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="Braces: N lines in the old file, M lines in the new file">
-<path d="M172,442 Q156,442 156,458 L156,594 Q156,610 140,610 Q156,610 156,626 L156,762 Q156,778 172,778" fill="none" stroke="#000000" stroke-width="3"/>
-<path d="M780,442 Q764,442 764,458 L764,566 Q764,582 748,582 Q764,582 764,598 L764,706 Q764,722 780,722" fill="none" stroke="#000000" stroke-width="3"/>
+<svg class="garrows fragment" data-fragment-index="1" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="The kept lines A, B, D, F linked from the old file to the new file.">
+<path d="M680,470 L790,470" stroke="#15803d" stroke-width="4" fill="none"/>
+<path d="M680,526 L790,526" stroke="#15803d" stroke-width="4" fill="none"/>
+<path d="M680,638 L790,638" stroke="#15803d" stroke-width="4" fill="none"/>
+<path d="M680,750 L790,694" stroke="#15803d" stroke-width="4" fill="none"/>
 </svg>
-<p class="gnote" style="left:100px; top:588px; width:32px; font-size:34px;"><i><b>N</b></i></p>
-<p class="gnote" style="left:702px; top:560px; width:38px; font-size:34px;"><i><b>M</b></i></p>
+<p class="dbadge fragment" data-fragment-index="2" style="left:576px; top:564px;"><i>d</i> = 1</p>
+<p class="dbadge fragment" data-fragment-index="2" style="left:688px; top:564px;"><i>d</i> = 2</p>
+<p class="dbadge fragment" data-fragment-index="2" style="left:576px; top:676px;"><i>d</i> = 3</p>
 <div class="gpanel" style="left:1316px; width:476px; top:120px;">
 <div class="card">
 <p class="card-title">Myers’ algorithm (1986)</p>
 <p class="sentence"><i>N</i>, <i>M</i>: number of lines of the old and the new file.</p>
 <p class="sentence fragment" data-fragment-index="1">The kept lines are the <b>longest common subsequence</b>, of length <i>L</i>.</p>
 <p class="sentence fragment" data-fragment-index="1" style="white-space:nowrap;">Removed: <i>N</i> − <i>L</i><br>Added: <i>M</i> − <i>L</i><br>Changes: <b><i>D</i> = <i>N</i> + <i>M</i> − 2<i>L</i></b></p>
-<p class="sentence fragment" data-fragment-index="2">Myers tries <i>d</i> = 0, 1, 2 … changes and stops when it reaches the end of both files: <i>d</i> = <i>D</i>.<br>Cost: <b style="white-space:nowrap;">O((<i>N</i> + <i>M</i>) · <i>D</i>)</b></p>
+<p class="sentence fragment" data-fragment-index="2">Myers tries <i>d</i>&#160;=&#160;0,&#160;1,&#160;2&#160;… changes and stops when it reaches the end of both files: <i>d</i>&#160;=&#160;<i>D</i>, here&#160;3.<br>Cost: <b style="white-space:nowrap;">O((<i>N</i> + <i>M</i>) · <i>D</i>)</b></p>
 <p class="sentence fragment" data-fragment-index="3">In git, this is <b>git diff --minimal</b>, run on the CPU.</p>
 </div>
 </div>
 <div class="pageno"></div>
-<aside>Zoom on one file. How does git diff it? N and M are the number of lines of the old and the new file. The kept lines form the longest common subsequence; call its length L. Every other old line is removed, N minus L, and every other new line is added, M minus L. So the number of changes D is N plus M minus 2 L. Myers' algorithm tries 0 changes, then 1, then 2, and so on, and stops when it reaches the end of both files: that number is D, and its cost is N plus M times D. This is what git diff --minimal runs, on the CPU.</aside>
+<aside>Zoom on one file. How does git diff it? N and M are the number of lines of the old and the new file. The kept lines, linked in green, form the longest common subsequence; call its length L, here 4. Every other old line is removed, N minus L, and every other new line is added, M minus L. So the number of changes D is N plus M minus 2 L. Myers' algorithm tries 0 changes, then 1, then 2, and so on, and stops when it reaches the end of both files: that number is D. Here, with no change it follows A and B; the first change removes C, the second adds X, then D comes for free, and the third removes E: 3 changes, the end. Its cost is N plus M times D. This is what git diff --minimal runs, on the CPU.</aside>
 </section>

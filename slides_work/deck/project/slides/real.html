@@ -179,9 +179,11 @@
 <rect x="1300" y="730" width="330.0" height="44" fill="#1e3a8a" stroke="#1e3a8a" stroke-width="3"/>
 <text x="1642.0" y="761.0" font-size="24" font-weight="700" fill="#000">386 ms</text>
 </svg>
-<div class="concls" style="top:860px;">
-<p class="concl"><b>Almost every file is short with few changes, in commits of a few files:</b> where git does well.</p>
-<p class="concl fragment" data-fragment-index="1"><b>Indeed, only bit-parallel on one thread beats git,</b> 1.7 times faster.</p>
+<div class="cside" style="left:160px; top:860px; width:760px;">
+<p class="dash">– <b>Almost every file is short with few changes,</b> in commits of a few files: where git does well.</p>
+</div>
+<div class="cside" style="left:1000px; top:860px; width:760px;">
+<p class="dash fragment" data-fragment-index="1">– <b>Only bit-parallel on one thread beats git,</b> 1.7 times faster.</p>
 </div>
 <div class="pageno"></div>
 <aside>Finally, real commits. We diffed git's last 1,000 commits one after another, each commit one diff: 994 diffs with 2,336 files. Half of the commits change a single file, 90 percent at most 5, the largest 38. First, where their files fall on our grid, in percent of the files; the colour is the median number of files K of their commits, from 1 to 8: 82 percent have 2 percent of their lines changed or less, and K stays small. Then, on the click, what each of our versions would take for the whole sample, the 994 commits one after another: bit-parallel on the CPU with one thread 63 milliseconds, git 105 milliseconds, bit-parallel on the CPU 163 milliseconds, bit-parallel on the GPU 200 milliseconds, Myers on the CPU 200 milliseconds, Myers on the GPU 386 milliseconds. A commit is a fraction of a millisecond of work. One thread per file costs more than it saves, and it is not the start of the threads: kept spinning, they give 0.20 milliseconds and 0.17 milliseconds. The GPU's fixed cost alone is larger than git's whole diff. The winner is the better algorithm on one thread: bit-parallel on the CPU, 1.7 times faster than git. So for everyday commits the CPU is the right place; the GPU pays off for long files with many changes, and for large batches of files, like a diff between two releases.</aside>
