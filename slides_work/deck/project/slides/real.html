@@ -1,7 +1,7 @@
 <section id="real" class="content">
 <p class="chapter">5 – IN REAL LIFE</p>
 <p class="title">And in real life, on everyday commits?</p>
-<p class="ginfo" style="left:128px; top:214px; width:1664px;">git’s last 1,000 commits, one diff per commit: 2,336 files; median 1 file per commit (at most 38), 734 lines, 0.8 % changed.</p>
+<p class="ginfo" style="left:128px; top:214px; width:1664px;"><span style="font-size:32px; font-weight:600;">For example, git’s last 1,000 commits.</span></p>
 <svg class="garrows" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="Real commits: where their files fall on the grid, as a share of the files, coloured by the median number of files of their commits.">
 <rect x="330" y="720" width="66" height="40" fill="#4c96ca" stroke="#ffffff" stroke-width="3"/>
 <text x="363.0" y="746" text-anchor="middle" font-size="18" font-weight="700" fill="#ffffff">3 %</text>
@@ -181,11 +181,11 @@
 </svg>
 <div class="cside" style="left:160px; top:850px; width:760px;">
 <p class="claim">Almost every file is <span style="color:#016bb4">short</span> with <span style="color:#016bb4">few changes</span>, in commits of <span style="color:#016bb4">a few files</span>.</p>
-<p class="why">Where git does well on the maps.</p>
+<p class="why">→ Where git does well on the maps.</p>
 </div>
 <div class="cside" style="left:1000px; top:850px; width:760px;">
-<p class="claim fragment" data-fragment-index="1">Only bit-parallel on one thread beats git, 1.7× faster.</p>
-<p class="why fragment" data-fragment-index="1">One thread pays neither for the threads nor for the GPU; and on short files, bit-parallel is the faster algorithm on the CPU.</p>
+<p class="claim fragment" data-fragment-index="1">Only bit-parallel on one thread beats git.</p>
+<p class="why fragment" data-fragment-index="1">Such small diffs are little work, and threads or the GPU cost more than they save. On one thread, bit-parallel is faster than Myers on short files, as on the maps.</p>
 </div>
 <div class="pageno"></div>
 <aside>Finally, real commits. We diffed git's last 1,000 commits one after another, each commit one diff: 994 diffs with 2,336 files. Half of the commits change a single file, 90 percent at most 5, the largest 38. First, where their files fall on our grid, in percent of the files; the colour is the median number of files K of their commits, from 1 to 8: 82 percent have 2 percent of their lines changed or less, and K stays small. Then, on the click, what each of our versions would take for the whole sample, the 994 commits one after another: bit-parallel on the CPU with one thread 63 milliseconds, git 105 milliseconds, bit-parallel on the CPU 163 milliseconds, bit-parallel on the GPU 200 milliseconds, Myers on the CPU 200 milliseconds, Myers on the GPU 386 milliseconds. A commit is a fraction of a millisecond of work. One thread per file costs more than it saves, and it is not the start of the threads: kept spinning, they give 0.20 milliseconds and 0.17 milliseconds. The GPU's fixed cost alone is larger than git's whole diff. The winner is the better algorithm on one thread: bit-parallel on the CPU, 1.7 times faster than git. So for everyday commits the CPU is the right place; the GPU pays off for long files with many changes, and for large batches of files, like a diff between two releases.</aside>

@@ -365,7 +365,7 @@ def hk(t):
     return f'<span style="color:#016bb4">{t}</span>'
 
 
-def ana(cols, shared=None, top=780, idx=1):
+def ana(cols, shared=None, top=780, idx=None):
     """the analysis under the maps, all on one click (idx None: shown from the start):
     per map [(claim, why)], placed under it; shared: (claim, why) for both maps, centred below."""
     fr = f' fragment" data-fragment-index="{idx}' if idx is not None else ''
@@ -383,7 +383,7 @@ def ana(cols, shared=None, top=780, idx=1):
 
 
 LCOL, RCOL = (320, 570), (905, 570)
-BPWHY = 'Their diff leaves the band the GPU tries first: running it again, wider, takes almost all the GPU’s time.'   # under the left and the right map
+BPWHY = 'Bit-parallel is O((<i>N</i>&#160;+&#160;<i>M</i>)·<i>D</i>&#160;÷&#160;64), its band is about <i>D</i> wide. With <i>D</i> this large, the band the GPU tries first is too narrow. Running it again, wider, takes almost all the GPU’s time.'   # under the left and the right map
 
 
 def cells_of(f):
@@ -523,9 +523,9 @@ def map_slides():
           'Time on the CPU ÷ time on the GPU, same algorithm, for <b>one diff of <i>K</i> files</b>.',
           gif_img('gpuwin', 'Animated maps over K = 1 to 100: speed-up of the GPU over the CPU for Myers and for bit-parallel, per file length and share of changed lines.', MAPH, 250)
           + ana([(*LCOL, [(f'The CPU stays faster on {hk("long files")} with {hk("few changes")}, even with 100 files.',
-                            'There Myers mostly walks long runs of equal lines, one line at a time: a CPU core walks faster than a GPU thread.')]),
+                            'Myers is O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²) with <i>D</i> small. Its time goes to the <i>N</i>&#160;+&#160;<i>M</i> equal lines, walked one at a time, and a CPU core walks faster than a GPU thread.')]),
                  (*RCOL, [(f'The CPU stays faster on the {hk("longest files")} with {hk("many changes")}, even with 100 files.', BPWHY)])],
-                (f'{hk("Small files")} need a {hk("large <i>K</i>")}:', 'the GPU’s fixed cost, about 0.1 ms per diff, is shared by its <i>K</i> files.')),
+                ),
           f"Does the GPU pay off? Each cell: the CPU time divided by the GPU time, same algorithm; green, the GPU wins; the animation goes from diffs of one file to diffs of 100 files. "
           f"With one file, the GPU gets a single warp: Myers on the GPU wins {mg1[0]} of the {n} cells, bit-parallel on the GPU {bg1[0]}, up to {bg1[1]:.1f} times, on long files with a few percent changed. "
           f"Small files are deep red: the fixed cost of the GPU, about 0.1 to 0.2 milliseconds per diff, is more than the whole diff on the CPU. "
@@ -538,9 +538,9 @@ def map_slides():
           'Time of Myers ÷ time of bit-parallel on the same device, for <b>one diff of <i>K</i> files</b>.',
           gif_img('algo', 'Animated maps over K = 1 to 100: speed-up of bit-parallel over Myers on the CPU and on the GPU.', MAPH, 250)
           + ana([(*LCOL, [(f'Myers wins on {hk("long files")} with {hk("few changes")}, whatever <i>K</i>.',
-                            'Myers does about <i>D</i>² steps, bit-parallel about <i>N</i>·<i>D</i>&#160;÷&#160;64 (its band): Myers does less while <i>D</i>&#160;&lt;&#160;<i>N</i>&#160;÷&#160;64. On short files, fixed costs decide.')]),
+                            'Myers is O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²), bit-parallel O((<i>N</i>&#160;+&#160;<i>M</i>)·<i>D</i>&#160;÷&#160;64). Few changes keep <i>D</i>² small. On short files, fixed costs decide.')]),
                  (*RCOL, [(f'Myers wins on {hk("small files")} with {hk("few changes")}, by a little.',
-                            'Both use only a few threads of the warp, and the GPU’s fixed cost, about 0.1 ms per diff, outweighs the diff itself.')])],
+                            'Both are about O(<i>N</i>&#160;+&#160;<i>M</i>) there, a few µs. The GPU’s fixed cost, about 0.1 ms per diff, hides the difference.')])],
                 ('Bit-parallel wins everywhere else.', '')),
           f"Next, the algorithm, each on the same device; green, bit-parallel wins. On the CPU, with one file per diff, bit-parallel wins {c1[0]} of the {n} cells, "
           f"up to {c1[1]:.0f} times with many changes, because its work follows the lines and not the changes; Myers keeps long files with 1 or 2 percent changed, by up to {c1[2]:.1f} times. "
@@ -551,12 +551,12 @@ def map_slides():
     best1 = cells_of(lambda L, p: tm(L, p, 'git', 1) / min(tm(L, p, v, 1) for v in VERS))
     best20 = cells_of(lambda L, p: tm(L, p, 'git', 20) / min(tm(L, p, v, 20) for v in VERS))
     write('gain', 'How much faster than git?',
-          'Time of git (one thread, one file after another) ÷ time of the version, for <b>one diff of <i>K</i> files</b>.',
+          'One diff of <i>K</i> files, git on one thread, one file after another. × shows how many times faster than git the version is.',
           gif_img('gain', 'Animated maps over K = 1 to 100: speed-up over git of Myers CPU with files in parallel, and of the fastest version.', MAPH, 250)
-          + ana([(*LCOL, [(f'Loses on {hk("small files")} with {hk("few changes")}; wins elsewhere once <i>K</i> grows.',
-                            'There a diff takes a few µs, less than sharing the files out to the threads, a cost that grows with <i>K</i> (about 0.2 ms per diff at <i>K</i> = 20).')]),
-                 (*RCOL, [(f'Up to {max(best1):.0f}× faster than git with one file, {max(bestm):,.0f}× with 100, on {hk("long files")} with {hk("many changes")}.',
-                            'Myers’ work grows with <i>D</i>², bit-parallel’s with <i>N</i>·<i>D</i>&#160;÷&#160;64; with many files, the threads or the GPU share them out.')])]),
+          + ana([(*LCOL, [(f'Loses on {hk("small files")} with {hk("few changes")}. Wins elsewhere once <i>K</i> grows.',
+                            'There git’s O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²) is a few µs per diff, less than sharing the files out to the threads (about 0.2 ms per diff at <i>K</i>&#160;=&#160;20).')]),
+                 (*RCOL, [(f'Much faster than git on {hk("long files")} with {hk("many changes")}, more and more as <i>K</i> grows.',
+                            'git is O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²) per file. Bit-parallel’s O((<i>N</i>&#160;+&#160;<i>M</i>)·<i>D</i>&#160;÷&#160;64) grows only linearly with <i>D</i>, and the <i>K</i> files run at the same time.')])]),
           f"How much faster than git as it is? Left, our first step only: git's own code with one thread per file. With one file it is git itself; with 20 files it gains up to {max(gm1):.1f} times, "
           f"but on small diffs it loses, by up to {1 / min(gm1):.1f} times: spreading such small diffs over threads costs more than it saves. "
           f"Right, the fastest of the versions: with one file it beats git by up to {max(best1):.0f} times, median {sorted(best1)[len(best1) // 2]:.1f}; "
@@ -570,11 +570,11 @@ def map_slides():
     def say(K):
         return ', '.join(f"{NAME[v]} {c}" for v, c in sorted(share[K].items(), key=lambda kv: -kv[1]))
     write('choose', 'Which version should we use?',
-          'The fastest of the five versions for one diff of <i>K</i> files; the number: how many times faster than the second.',
+          'The fastest of the five versions for one diff of <i>K</i> files. × shows how many times faster it is than the second.',
           gif_img('choose', 'Animated map over K = 1 to 100: the fastest of the five versions in each cell, shaded by its lead over the second.', 480, 250)
-          + ana([(400, 1120, [(f'git: {hk("few changes")}, on long files at <i>K</i> = 1, then on small files.', 'Little work: threads and the GPU cost more than they bring.'),
-                                (f'Bit-parallel CPU: the {hk("longest files")} with {hk("many changes")}.', 'The GPU has to run them again with a wider band.'),
-                                (f'Bit-parallel GPU: everything else, once <i>K</i> passes the 32 cores of the CPU.', 'Beyond 32 files the CPU has no core left.')])], top=740),
+          + ana([(400, 1120, [(f'git: {hk("few changes")}, on long files at <i>K</i> = 1, then on small files.', 'With <i>D</i> small, O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²) is little work. Threads and the GPU cost more than they bring.'),
+                                (f'Bit-parallel CPU: the {hk("longest files")} with {hk("many changes")}.', '<i>D</i> is wider than the band the GPU tries first, so it runs them again, wider.'),
+                                (f'Bit-parallel GPU: everything else, once <i>K</i> passes the 32 cores of the CPU.', 'Beyond 32 files the CPU has no core left, the GPU still runs all <i>K</i> files at once.')])], top=740),
           f"So which one? Each cell shows the fastest version; the deeper the colour, the larger its lead. With one file per diff, cells won: {say(1)}. "
           f"With 2 files: {say(2)}. With 20 files: {say(20)}. With 50 files: {say(50)}. With 100 files: {say(KM)}. "
           f"Up to 20 files, bit-parallel on the GPU spreads down to smaller files, git keeps small files with few changes, where threads cost more than they bring, "
@@ -667,16 +667,15 @@ def real_slide():
             + '\n'.join(o) + '\n</svg>\n'
             '<svg class="garrows fragment" data-fragment-index="1" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="The time of each version to diff all the commits of the sample, one after another.">\n'
             + '\n'.join(ob) + '\n</svg>\n'
-            + ana([(160, 760, [(f'Almost every file is {hk("short")} with {hk("few changes")}, in commits of {hk("a few files")}.', 'Where git does well on the maps.')])], top=850, idx=None)
-            + ana([(1000, 760, [(f'Only bit-parallel on one thread beats git, {t["git"] / t["bp-cpu-1"]:.1f}× faster.',
-                                 'One thread pays neither for the threads nor for the GPU; and on short files, bit-parallel is the faster algorithm on the CPU.')])], top=850))
+            + ana([(160, 760, [(f'Almost every file is {hk("short")} with {hk("few changes")}, in commits of {hk("a few files")}.', '→ Where git does well on the maps.')])], top=850)
+            + ana([(1000, 760, [('Only bit-parallel on one thread beats git.',
+                                 'Such small diffs are little work, and threads or the GPU cost more than they save. On one thread, bit-parallel is faster than Myers on short files, as on the maps.')])], top=850, idx=1))
     med = sizes[len(sizes) // 2]
     p90 = sizes[int(0.9 * len(sizes))]
     few = sum(cnt[L][j] for L in LENS for j in range(2)) / tot
     order = sorted(bars, key=lambda x: x[2])
     write('real', 'And in real life, on everyday commits?',
-          f'git’s last 1,000 commits, one diff per commit: {sum(sizes):,} files; median {med} file per commit (at most {sizes[-1]}), '
-          f'{int(float(st[2])):,} lines, {float(st[5]):.1f} % changed.',
+          '<span style="font-size:32px; font-weight:600;">For example, git’s last 1,000 commits.</span>',
           body,
           f"Finally, real commits. We diffed git's last 1,000 commits one after another, each commit one diff: {len(sizes)} diffs with {sum(sizes):,} files. "
           f"Half of the commits change a single file, 90 percent at most {p90}, the largest {sizes[-1]}. First, where their files fall on our grid, in percent of the files; the colour is the median number of files K of their commits, from 1 to 8: "
@@ -732,7 +731,7 @@ def release_slide():
     bg_list = ', '.join(f"{rel[n]['bp-gpu']:.1f}" for n in names)
     c = [min(rel[n][v] for v in ('bp-cpu', 'bp-cpu-1', 'myers-cpu', 'git')) / rel[n]['bp-gpu'] for n in names]
     write('release', 'When would ours pay off?',
-          'On a large diff, like between two releases of git: each one diff of all its changed files; bars: the time of the whole diff.',
+          '<span style="font-size:32px; font-weight:600;">A large diff, for example between two versions of git.</span>',
           body,
           f"The other end: a large diff, between two releases of git, {', '.join(f'{int(st[n][1]):,}' for n in names)} changed files, each done as one diff. "
           f"Here the GPU has hundreds of warps, and bit-parallel on the GPU takes {bg_list} milliseconds: "

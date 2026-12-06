@@ -1,15 +1,15 @@
 <section id="choose" class="content">
 <p class="chapter">4 – RESULTS</p>
 <p class="title">Which version should we use?</p>
-<p class="ginfo" style="left:128px; top:214px; width:1664px;">The fastest of the five versions for one diff of <i>K</i> files; the number: how many times faster than the second.</p>
+<p class="ginfo" style="left:128px; top:214px; width:1664px;">The fastest of the five versions for one diff of <i>K</i> files. × shows how many times faster it is than the second.</p>
 <img src="/_blob/59e7d446271e2b4973c32769bc36f1f8" alt="Animated map over K = 1 to 100: the fastest of the five versions in each cell, shaded by its lead over the second." style="position:absolute; left:128px; top:250px; width:1664px; height:480px; object-fit:contain;">
 <div class="cside" style="left:400px; top:740px; width:1120px;">
-<p class="claim fragment" data-fragment-index="1">git: <span style="color:#016bb4">few changes</span>, on long files at <i>K</i> = 1, then on small files.</p>
-<p class="why fragment" data-fragment-index="1">Little work: threads and the GPU cost more than they bring.</p>
-<p class="claim fragment" data-fragment-index="1">Bit-parallel CPU: the <span style="color:#016bb4">longest files</span> with <span style="color:#016bb4">many changes</span>.</p>
-<p class="why fragment" data-fragment-index="1">The GPU has to run them again with a wider band.</p>
-<p class="claim fragment" data-fragment-index="1">Bit-parallel GPU: everything else, once <i>K</i> passes the 32 cores of the CPU.</p>
-<p class="why fragment" data-fragment-index="1">Beyond 32 files the CPU has no core left.</p>
+<p class="claim">git: <span style="color:#016bb4">few changes</span>, on long files at <i>K</i> = 1, then on small files.</p>
+<p class="why">With <i>D</i> small, O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²) is little work. Threads and the GPU cost more than they bring.</p>
+<p class="claim">Bit-parallel CPU: the <span style="color:#016bb4">longest files</span> with <span style="color:#016bb4">many changes</span>.</p>
+<p class="why"><i>D</i> is wider than the band the GPU tries first, so it runs them again, wider.</p>
+<p class="claim">Bit-parallel GPU: everything else, once <i>K</i> passes the 32 cores of the CPU.</p>
+<p class="why">Beyond 32 files the CPU has no core left, the GPU still runs all <i>K</i> files at once.</p>
 </div>
 <div class="pageno"></div>
 <aside>So which one? Each cell shows the fastest version; the deeper the colour, the larger its lead. With one file per diff, cells won: Bit-parallel CPU 42, Bit-parallel GPU 12, git 9. With 2 files: Bit-parallel CPU 30, git 16, Bit-parallel GPU 16, Myers CPU 1. With 20 files: Bit-parallel GPU 29, Bit-parallel CPU 21, git 11, Myers CPU 2. With 50 files: Bit-parallel GPU 54, git 6, Bit-parallel CPU 3. With 100 files: Bit-parallel GPU 57, git 2, Myers GPU 2, Bit-parallel CPU 2. Up to 20 files, bit-parallel on the GPU spreads down to smaller files, git keeps small files with few changes, where threads cost more than they bring, and bit-parallel on the CPU keeps the cells where most lines change. From 50 files, more than the 32 cores of our CPU, bit-parallel on the GPU takes almost the whole map. Myers on the GPU wins only 2 cells, at 100 files.</aside>
