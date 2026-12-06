@@ -92,6 +92,7 @@
 <p class="sentence mono fragment" data-fragment-index="5"><b>corner: LCS = 4</b><br>D = N + M − 2·LCS = 3, as Myers</p>
 <p class="sentence mono fragment" data-fragment-index="6">walk back from the corner:<br>&#160;&#160;same letter: ↖ keep the line<br>&#160;&#160;else: ↑ remove or ← add,<br>&#160;&#160;&#160;&#160;toward the larger cell<br><span style="color:#15803d">kept</span>, <span style="color:#b91c1c">removed</span>, <span style="color:#016bb4">added</span></p>
 <p class="sentence fragment" data-fragment-index="7">Cost: <b style="white-space:nowrap;">O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>M</i>·<i>D</i>&#160;÷&#160;64)</b>, at worst O(<i>N</i>·<i>M</i>&#160;÷&#160;64).</p>
+<p class="sentence fragment" data-fragment-index="7">It only computes a band around the diagonal, widened until the path fits in it.</p>
 </div>
 </div>
 <div class="pageno"></div>

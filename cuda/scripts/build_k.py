@@ -397,7 +397,7 @@ def zones(left, width, formula, tiles, kline, top=728):
             f'<p class="why" style="font-size:20px;">{kline}</p>\n</div>\n')
 
 
-def trends(left, width, rows, top=730, idx=None):
+def trends(left, width, rows, top=730, idx=None, center=False):
     """the big trends under a chart. rows: [(where -> who wins, [(cause tag, short why), ...])];
     the claim in black on its own line, then each cause tag at the start of its own line."""
     fr = f' fragment" data-fragment-index="{idx}' if idx is not None else ''
@@ -405,7 +405,7 @@ def trends(left, width, rows, top=730, idx=None):
             'letter-spacing:0.06em; line-height:1; padding:3px 6px; margin-right:8px; vertical-align:2px;">{}</span>')
     o = ''
     for a, causes in rows:
-        o += (f'<div class="{fr}" style="display:flex; flex-direction:column; gap:2px;">'
+        o += (f'<div class="{fr}" style="display:flex; flex-direction:column; gap:2px;{" text-align:center;" if center else ""}">'
               f'<p class="claim" style="font-size:22px; margin:0;">{a}</p>'
               + ''.join(f'<p class="why" style="font-size:20px; margin:0;">{chip.format(t) if t else ""}{w}</p>' for t, w in causes)
               + '</div>\n')
@@ -560,7 +560,7 @@ def map_slides():
                 ('Long files, few changes → GPU, from <i>K</i> = 1.', [('HARDWARE', 'The 32 threads split the rows and all work at each step.')]),
                 ('Longest files, many changes → CPU, even at <i>K</i> = 100.', [('HARDWARE', 'The whole table must be computed, the GPU does it slowly.')])])
           + trends(128, 1664, [
-                ('Beyond <i>K</i> = 32 → the GPU, almost everywhere, for both algorithms.', [('HARDWARE', 'Parallelism between files. The CPU has 32 cores, the GPU runs all <i>K</i> files at once.')])], top=890),
+                ('Beyond <i>K</i> = 32 → the GPU, almost everywhere, for both algorithms.', [('HARDWARE', 'Parallelism between files. The CPU has 32 cores, the GPU runs all <i>K</i> files at once.')])], top=890, center=True),
           f"Does the GPU pay off? Each cell: the CPU time divided by the GPU time, same algorithm; green, the GPU wins; the animation goes from diffs of one file to diffs of 100 files. "
           f"With one file, the GPU gets a single warp: Myers on the GPU wins {mg1[0]} of the {n} cells, bit-parallel on the GPU {bg1[0]}, up to {bg1[1]:.1f} times, on long files with a few percent changed. "
           f"Small files are deep red: the fixed cost of the GPU, about 0.1 to 0.2 milliseconds per diff, is more than the whole diff on the CPU. "
