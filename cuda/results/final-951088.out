@@ -1,0 +1,48 @@
+node a01, job 951088, NVIDIA TITAN RTX
+gpudiff: 29 passed
+gpudiff --myers: 29 passed
+bpcpu: 29 passed
+memcheck gpudiff : exit 0
+memcheck gpudiff --myers: exit 0
+input	pairs	median_lines	max_lines	total_lines	changed_pct	median_pair_changed_pct
+ladder/L00100-t10	200	100	302	40297	8.7	6.1
+ladder/L00100-t01	200	100	152	40110	1.1	0.0
+ladder/L00100-t02	200	100	148	40140	2.1	0.5
+ladder/L00100-t05	200	100	153	40118	4.5	2.5
+ladder/L00100-t10	200	100	302	40297	8.7	6.1
+ladder/L00100-t20	200	100	284	40629	18.4	15.9
+ladder/L00100-t40	200	100	409	41500	39.0	38.0
+ladder/L00100-t80	200	100	394	43090	75.0	74.8
+ladder/L00100-t10	xdiff	8	1.390	1.178 1.152 1.442 1.420 1.390
+ladder/L00100-t10	gpudiff-myers	gpu	0.457	0.460 0.447 0.457 0.453 0.465
+ladder/L00100-t10	bpcpu	8	0.604	0.625 0.510 0.653 0.601 0.604
+ladder/L00100-t10	gpudiff	gpu	0.421	0.410 0.399 0.421 0.422 0.438
+ladder/L00100-t01	xdiff	8	0.941	1.035 0.941 1.015 0.797 0.852
+ladder/L00100-t01	gpudiff-myers	gpu	0.368	0.365 0.362 0.372 0.368 0.382
+ladder/L00100-t01	bpcpu	8	0.508	0.508 0.620 0.585 0.421 0.222
+ladder/L00100-t01	gpudiff	gpu	0.395	0.402 0.395 0.397 0.394 0.385
+ladder/L00100-t02	xdiff	8	0.982	1.005 0.936 0.982 0.874 1.046
+ladder/L00100-t02	gpudiff-myers	gpu	0.394	0.394 0.388 0.399 0.397 0.379
+ladder/L00100-t02	bpcpu	8	0.651	0.599 0.706 0.651 0.604 0.701
+ladder/L00100-t02	gpudiff	gpu	0.423	0.430 0.423 0.418 0.421 0.430
+ladder/L00100-t05	xdiff	8	1.035	1.140 1.131 0.991 1.035 1.027
+ladder/L00100-t05	gpudiff-myers	gpu	0.378	0.378 0.375 0.377 0.382 0.382
+ladder/L00100-t05	bpcpu	8	0.546	0.514 0.567 0.631 0.487 0.546
+ladder/L00100-t05	gpudiff	gpu	0.414	0.414 0.418 0.403 0.403 0.415
+ladder/L00100-t10	xdiff	8	1.252	1.252 1.294 1.049 1.412 1.153
+ladder/L00100-t10	gpudiff-myers	gpu	0.451	0.461 0.449 0.451 0.451 0.452
+ladder/L00100-t10	bpcpu	8	0.603	0.603 0.612 0.542 0.560 0.708
+ladder/L00100-t10	gpudiff	gpu	0.413	0.420 0.431 0.409 0.413 0.409
+ladder/L00100-t20	xdiff	8	1.462	1.520 1.319 1.462 1.444 1.556
+ladder/L00100-t20	gpudiff-myers	gpu	0.653	0.653 0.653 0.654 0.642 0.653
+ladder/L00100-t20	bpcpu	8	0.587	0.518 0.592 0.606 0.564 0.587
+ladder/L00100-t20	gpudiff	gpu	0.426	0.419 0.408 0.427 0.430 0.426
+ladder/L00100-t40	xdiff	16	3.163	2.826 2.955 3.321 3.163 3.234
+ladder/L00100-t40	gpudiff-myers	gpu	1.082	1.086 1.080 1.075 1.087 1.082
+ladder/L00100-t40	bpcpu	8	0.595	0.569 0.537 0.600 0.629 0.595
+ladder/L00100-t40	gpudiff	gpu	0.418	0.417 0.423 0.416 0.418 0.422
+ladder/L00100-t80	xdiff	32	5.168	4.976 5.168 5.109 5.442 5.680
+ladder/L00100-t80	gpudiff-myers	gpu	1.506	1.506 1.506 1.508 1.519 1.496
+ladder/L00100-t80	bpcpu	8	0.648	0.643 0.653 0.701 0.648 0.643
+ladder/L00100-t80	gpudiff	gpu	0.425	0.428 0.419 0.425 0.428 0.425
+done

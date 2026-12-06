@@ -1,0 +1,24 @@
+<section id="trust" class="content">
+<p class="chapter">4 – ANALYSIS</p>
+<p class="title">Can we trust these results?</p>
+<div class="body">
+<div class="pcblock pc-good">
+<p class="pc-t">What holds</p>
+<p class="pc-l"><b>Exact</b> – every diff of our three versions has git’s minimal cost and is valid; no memory error.</p>
+<p class="pc-l"><b>Repeatable</b> – 12 inputs measured in two jobs: GPU within 3 %, CPU within 30 % but for one 0.3 ms run.</p>
+<p class="pc-l"><b>Not the sample</b> – 465 or all 1,871 small pairs: the same winner at all 9 shares of changed lines.</p>
+<p class="pc-l"><b>Strong baselines</b> – git on its best of 8 to 64 threads; our CPU version within 1.4× of a length-only code.</p>
+<p class="pc-l"><b>Consistent</b> – from 1 to 77 % changed, git grows 8 to 550×, bit-parallel on the CPU only 1.2 to 4.5×.</p>
+</div>
+<div class="pcblock pc-bad">
+<p class="pc-t">What to keep in mind</p>
+<p class="pc-l"><b>One machine</b> – a 2018 GPU (TITAN RTX) against 64 CPU threads: other chips move the borders.</p>
+<p class="pc-l"><b>The timer</b> – from the lines in memory to the diff: reading, hashing and starting the GPU are not counted.</p>
+<p class="pc-l"><b>Small times</b> – the first input of a job ran 2.4× slower; gaps of 1.2× or less are not a verdict.</p>
+<p class="pc-l"><b>Synthetic edits</b> – spread evenly, unlike real commits: git takes 31 ms on real large files, 17 ms on ours.</p>
+<p class="pc-l"><b>A few files weigh most</b> – on large files, 20 pairs out of 465 take 95 % of the time.</p>
+</div>
+</div>
+<div class="pageno"></div>
+<aside>Can we trust all this? What holds: every diff of our three versions has git's minimal cost and is checked valid, with no memory error. The same twelve inputs measured in two different jobs agree within 3 percent on the GPU and within 30 percent on the CPU, except one run of 0.3 milliseconds. Taking 465 or all 1,871 small pairs gives the same winner at every share of changed lines. The baselines are strong: git on its best thread count, and our CPU version within 1.4 times of a code that only computes the length. And the numbers follow the work of each algorithm: from 1 to 77 percent changed, git grows 8 to 550 times, bit-parallel on the CPU only 1.2 to 4.5 times. What to keep in mind: one machine, a 2018 GPU against 64 CPU threads. The timer starts with the lines in memory: reading, hashing and starting the GPU are not counted. Small times are fragile: the first input of a job ran 2.4 times slower, so gaps of 1.2 times or less are not a verdict. Our edits are real hunks of git but spread evenly; real commits are not: git takes 31 milliseconds on the real large files at 0.5 percent changed, 17 on ours at 1 percent. And on large files, 20 pairs out of 465 take 95 percent of the time.</aside>
+</section>

@@ -3,7 +3,8 @@
 // time is xdl_do_diff's Myers part, both xdl_change_compact calls and
 // xdl_build_script, the work gpu/xdiff.mojo times. bench/core.c also times
 // one malloc per line for the records, which is test-harness overhead.
-// Cases run in parallel with OpenMP (OMP_NUM_THREADS), one case per task.
+// Cases run in parallel with OpenMP (OMP_NUM_THREADS), one case per task;
+// GD_GROUP=K or GD_SIZES=FILE: diff operations one after another.
 // stdout: the oracle's output. stderr: "ms <diff> threads <n>", ms with
 // three decimals.
 #include "../fuzz/xinclude.h"
@@ -93,9 +94,30 @@ int main(int argc, char **argv) {
     prepare_file(&cs[c].env.xdf1, &cs[c].a);
     prepare_file(&cs[c].env.xdf2, &cs[c].b);
   }
+  /* Diff operations run one after another, the files of one operation in
+     parallel. GD_SIZES=FILE: one operation size per line (e.g. the files of
+     each real commit); else GD_GROUP=K: K files each; else one of all. */
+  long K = getenv("GD_GROUP") ? atol(getenv("GD_GROUP")) : 0;
+  if (K <= 0 || K > count) K = count > 0 ? count : 1;
+  long *cuts = malloc(sizeof(long) * (count + 2)), nc = 1;
+  cuts[0] = 0;
+  const char *sz = getenv("GD_SIZES");
+  if (sz) {
+    FILE *f = fopen(sz, "r");
+    long n;
+    if (!f) { perror(sz); return 2; }
+    while (cuts[nc - 1] < count && fscanf(f, "%ld", &n) == 1)
+      if (n > 0) { cuts[nc] = cuts[nc - 1] + n < count ? cuts[nc - 1] + n : count; nc++; }
+    fclose(f);
+  }
+  while (cuts[nc - 1] < count) { cuts[nc] = cuts[nc - 1] + K < count ? cuts[nc - 1] + K : count; nc++; }
   long t = now_ns();
-  #pragma omp parallel for schedule(dynamic, 1)
-  for (long c = 0; c < count; c++) run(&cs[c]);
+  for (long g = 0; g + 1 < nc; g++) {
+    long c0 = cuts[g], c1 = cuts[g + 1];
+    int th = c1 - c0 < omp_get_max_threads() ? (int)(c1 - c0) : omp_get_max_threads();  /* one thread per file */
+    #pragma omp parallel for schedule(dynamic, 1) num_threads(th)
+    for (long c = c0; c < c1; c++) run(&cs[c]);
+  }
   double ms = (now_ns() - t) / 1e6;
   for (long c = 0; c < count; c++) {
     long k = 0;

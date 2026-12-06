@@ -1,0 +1,19 @@
+<section id="setup" hidden class="content">
+<p class="chapter">4 – EVALUATION</p>
+<p class="title">How did we measure?</p>
+<div class="body">
+<div class="card">
+<table>
+<tr class="head"><th style="width:20%;">What</th><th>Setting</th></tr>
+<tr><td><b>Machine</b></td><td>one course node: NVIDIA TITAN RTX (GPU) and 2 × Intel Xeon Silver 4216 (64 CPU threads)</td></tr>
+<tr class="alt"><td><b>Real inputs</b></td><td>Bun’s Zig-to-Rust pull request: 910 ported file pairs (bun-port) and 148 files edited in place (bun-edit)<br>git.git: 2,336 files changed by its last 1,000 non-merge commits (git-log)</td></tr>
+<tr><td><b>Sweeps</b></td><td>file size 100 → 50,000 lines · edit density 0.1 → 50 % · batch 1 → 4,096 pairs</td></tr>
+<tr class="alt"><td><b>Baselines</b></td><td>git’s xdiff (Myers, minimal): 1 thread, and best of 8 – 64 threads over pairs<br>cpudiff: our CPU version of the same algorithm (OpenMP, full diff)<br>Myers on the GPU: Nils’s Mojo version (idea 1), measured on Nov 11 on another course node</td></tr>
+<tr><td><b>Timing</b></td><td>median of 5 runs, from line ids in memory to the diff on the host (GPU: allocation and copies included)</td></tr>
+<tr class="alt"><td><b>Correctness</b></td><td>every pair has the cost of git --minimal; every diff checked valid; compute-sanitizer finds no error</td></tr>
+</table>
+</div>
+</div>
+<div class="pageno"></div>
+<aside>We measured on one node of the course server, a TITAN RTX against two Xeon CPUs with 64 threads. Three real corpora: the Bun port, the other Bun edits, and the history of git itself. Plus synthetic sweeps of file size, edit density and batch size. We compare with git's own xdiff, on one thread and on the best thread count, and with our CPU version of the same algorithm. Every output has exactly git's minimal cost.</aside>
+</section>

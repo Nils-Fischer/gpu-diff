@@ -1,0 +1,20 @@
+<section id="discussion" class="content" hidden>
+<p class="chapter">4 – DISCUSSION</p>
+<p class="title">What works, and what does not?</p>
+<div class="body">
+<div class="pcblock pc-good">
+<p class="pc-t">Strengths</p>
+<p class="pc-l"><b>Exact</b> – the cost of git --minimal on every input, every diff checked valid, no memory error.</p>
+<p class="pc-l"><b>Bit-parallel is the fastest on all four inputs</b> – 3.7 to 108× faster than git’s xdiff on its best thread count.</p>
+<p class="pc-l"><b>Two separate gains</b> – the algorithm (up to 69× with many changes), the GPU (up to 5.1× on large files with few changes).</p>
+</div>
+<div class="pcblock pc-bad">
+<p class="pc-t">Limits</p>
+<p class="pc-l"><b>Long files with many changes</b> – from about 20 % changed on files over 2,000 lines: the band is wide and one pair is still one warp, up to 3.3× slower than our CPU version.</p>
+<p class="pc-l"><b>Small inputs</b> – one pair of 2,000 lines: 0.40 ms on the GPU, 0.15 ms for git on one thread; files of about 100 lines: our CPU version is faster.</p>
+<p class="pc-l"><b>Memory</b> – <i>V</i> is stored for every column of the band, not O(<i>N</i>) as proposed with divide and conquer.</p>
+</div>
+</div>
+<div class="pageno"></div>
+<aside>To conclude. Our diff is exact: it has git's minimal cost on every input. Bit-parallel is the fastest on all four inputs, between 3.7 and 108 times faster than git with all its threads, and the gain has two separate parts: the algorithm, up to 69 times when there are many changes, and the GPU, up to 5.1 times on large files with few changes. The main limit: on files over 2,000 lines, from about 20 percent of changed lines, the band becomes wide and each pair still runs on one warp, so the GPU is up to 3.3 times slower than our CPU version; splitting one pair over several warps would need a carry chain between warps. The GPU also loses on very small inputs: one pair alone, or files of about 100 lines. And we store V for the traceback instead of the linear-space divide and conquer of our proposal.</aside>
+</section>

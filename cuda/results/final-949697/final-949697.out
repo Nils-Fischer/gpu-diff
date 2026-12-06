@@ -1,0 +1,43 @@
+node a00, job 949697, NVIDIA TITAN RTX
+gpudiff: 26 passed
+gpudiff --myers: 26 passed
+bpcpu: 26 passed
+memcheck gpudiff : exit 0
+memcheck gpudiff --myers: exit 0
+input	pairs	median_lines	max_lines	total_lines	changed_pct	median_pair_changed_pct
+real/bun-edit/min	148	416	12425	280150	2.4	2.1
+real/bun-port/min	910	240	19306	1065503	80.0	80.4
+real/git-log/min	2336	734	33661	6674750	0.8	0.7
+synth/bun-edit-rw	148	400	12472	276138	78.7	77.5
+synth/git-log-rw	2336	720	35677	6699985	77.5	77.4
+real/bun-edit/min	xdiff	8	5.047	5.047 5.071 4.799 5.102 4.933
+real/bun-edit/min	gpudiff-myers	gpu	1.740	1.740 1.740 1.753 1.756 1.726
+real/bun-edit/min	bpcpu	8	1.166	1.049 1.241 0.982 1.205 1.166
+real/bun-edit/min	gpudiff	gpu	0.747	0.752 0.736 0.745 0.747 0.760
+real/bun-edit/min	lcs-cpu	16	1.841944	1.750514 2.111428 1.577298 5.214270 1.841944
+real/bun-edit/min	xdiff-1	1	4.792	4.806 4.773 4.792
+real/bun-port/min	xdiff	32	823.754	831.011 818.700 820.569 841.571 823.754
+real/bun-port/min	gpudiff-myers	gpu	62.200	62.136 62.179 62.200 62.273 63.557
+real/bun-port/min	bpcpu	16	7.012	6.069 7.469 7.012 7.139 6.273
+real/bun-port/min	gpudiff	gpu	4.271	4.253 4.242 5.915 4.281 4.271
+real/bun-port/min	lcs-cpu	16	6.859650	7.193382 7.569587 6.096261 6.243476 6.859650
+real/bun-port/min	xdiff-1	1	6953.210	6955.519 6953.210 6947.219
+real/git-log/min	xdiff	8	38.080	38.067 38.042 38.080 66.140 67.239
+real/git-log/min	gpudiff-myers	gpu	42.446	42.419 42.446 42.477 42.415 42.448
+real/git-log/min	bpcpu	8	33.833	34.335 33.833 32.774 34.396 32.861
+real/git-log/min	gpudiff	gpu	7.092	7.077 7.092 7.082 7.092 7.120
+real/git-log/min	lcs-cpu	16	34.117695	33.776407 33.742374 34.117695 34.824199 34.444268
+real/git-log/min	xdiff-1	1	106.408	107.079 106.240 106.408
+synth/bun-edit-rw	xdiff	32	1175.732	1190.205 1175.732 1163.509 1147.224 1185.712
+synth/bun-edit-rw	gpudiff-myers	gpu	359.092	354.287 386.498 357.535 359.092 363.365
+synth/bun-edit-rw	bpcpu	8	7.243	7.281 7.243 6.930 7.021 7.303
+synth/bun-edit-rw	gpudiff	gpu	7.978	7.967 7.978 8.048 7.961 8.007
+synth/bun-edit-rw	lcs-cpu	16	10.991561	11.440958 10.638875 10.991561 9.404392 11.406217
+synth/bun-edit-rw	xdiff-1	1	3245.169	3245.169 3250.781 3239.901
+synth/git-log-rw	xdiff	32	8776.067	8663.197 8776.067 9081.451 8760.682 8786.460
+synth/git-log-rw	gpudiff-myers	gpu	4034.839	4034.371 4036.450 4035.240 4034.839 4032.593
+synth/git-log-rw	bpcpu	32	147.608	138.133 143.597 153.539 147.608 155.472
+synth/git-log-rw	gpudiff	gpu	367.900	344.395 367.900 373.488 375.665 355.216
+synth/git-log-rw	lcs-cpu	32	109.542807	114.227963 109.542807 114.227236 109.270801 105.819320
+synth/git-log-rw	xdiff-1	1	138582.204	138582.204 138525.734 138610.748
+done

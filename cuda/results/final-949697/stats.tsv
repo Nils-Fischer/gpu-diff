@@ -1,0 +1,6 @@
+input	pairs	median_lines	max_lines	total_lines	changed_pct	median_pair_changed_pct
+real/bun-edit/min	148	416	12425	280150	2.4	2.1
+real/bun-port/min	910	240	19306	1065503	80.0	80.4
+real/git-log/min	2336	734	33661	6674750	0.8	0.7
+synth/bun-edit-rw	148	400	12472	276138	78.7	77.5
+synth/git-log-rw	2336	720	35677	6699985	77.5	77.4

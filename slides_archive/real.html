@@ -1,0 +1,45 @@
+<section id="real" hidden class="content">
+<p class="chapter">4 – EVALUATION</p>
+<p class="title">Is the GPU faster on real repositories?</p>
+<div class="legend" style="left:128px; top:300px;">
+<div class="leg"><div class="sw s1"></div><p>vs xdiff, best of 8 – 64 threads</p></div>
+<div class="leg"><div class="sw s2"></div><p>vs cpudiff (our CPU version)</p></div>
+<div class="leg"><div class="sw s3"></div><p>vs xdiff, 1 thread</p></div>
+</div>
+<div class="gline" style="left:250px; top:820px; width:1000px; background:#5f6473;"></div>
+<div class="gline" style="left:250px; top:680px; width:1000px;"></div>
+<div class="gline" style="left:250px; top:540px; width:1000px;"></div>
+<div class="gline" style="left:250px; top:400px; width:1000px;"></div>
+<p class="tick" style="left:140px; top:808px;">1×</p>
+<p class="tick" style="left:140px; top:668px;">10×</p>
+<p class="tick" style="left:140px; top:528px;">100×</p>
+<p class="tick" style="left:140px; top:388px;">1000×</p>
+<div class="groups" style="left:280px; top:340px; height:480px; gap:180px;">
+<div class="bars">
+<div class="barcol"><p class="bval">6.5</p><div class="bar s1" style="height:114px;"></div></div>
+<div class="barcol"><p class="bval">9.0</p><div class="bar s2" style="height:134px;"></div></div>
+<div class="barcol"><p class="bval">6.3</p><div class="bar s3" style="height:112px;"></div></div>
+</div>
+<div class="bars">
+<div class="barcol"><p class="bval">143</p><div class="bar s1" style="height:302px;"></div></div>
+<div class="barcol"><p class="bval">7.1</p><div class="bar s2" style="height:119px;"></div></div>
+<div class="barcol"><p class="bval">1209</p><div class="bar s3" style="height:432px;"></div></div>
+</div>
+<div class="bars">
+<div class="barcol"><p class="bval">2.5</p><div class="bar s1" style="height:56px;"></div></div>
+<div class="barcol"><p class="bval">6.6</p><div class="bar s2" style="height:114px;"></div></div>
+<div class="barcol"><p class="bval">7.0</p><div class="bar s3" style="height:118px;"></div></div>
+</div>
+</div>
+<p class="gname" style="position:absolute; left:256px; top:836px; width:252px;">bun-edit</p>
+<p class="gname" style="position:absolute; left:640px; top:836px; width:252px;">bun-port</p>
+<p class="gname" style="position:absolute; left:1024px; top:836px; width:252px;">git-log</p>
+<div class="gpanel" style="left:1320px; width:472px; top:380px;">
+<div class="card">
+<p class="sentence"><b>Speedup</b> = baseline time / GPU time, for the whole diff (minimal mode). Above 1×, the GPU is faster. Log scale.</p>
+<p class="sentence">The GPU wins on all three. The gain is largest on <b>bun-port</b>, a rewrite: many changes make Myers slow.</p>
+</div>
+</div>
+<div class="pageno"></div>
+<aside>Here is the speedup of the GPU on the three real corpora. Against git's xdiff on its best thread count, we are 6.5 times faster on bun-edit, 2.5 times on git-log, and 143 times on the Bun port. The port is a rewrite with many changes, where Myers' cost explodes: one thread of git needs 7 seconds, the GPU 6 milliseconds. Against our own CPU version of the same algorithm, the GPU is 7 to 9 times faster.</aside>
+</section>

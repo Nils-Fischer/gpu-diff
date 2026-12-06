@@ -1,0 +1,27 @@
+<section id="data" class="content" data-transition="magic">
+<p class="chapter">3 – EVALUATION</p>
+<p class="title">Which file pairs do we diff?</p>
+<p class="dtrait" style="left:360px; top:280px; width:680px; text-align:center;">Few changes</p>
+<p class="dtrait" style="left:1112px; top:280px; width:680px; text-align:center;">Many changes</p>
+<p class="dtrait" style="left:128px; top:396px; width:220px;">Small files<br><span style="font-size:22px; font-weight:400; color:#5f6473;">≤ 2,000 lines</span></p>
+<p class="dtrait" style="left:128px; top:626px; width:220px;">Large files<br><span style="font-size:22px; font-weight:400; color:#5f6473;">&gt; 2,000 lines</span></p>
+<div id="c-sf" class="dcard" style="left:360px; top:330px; width:680px; height:170px;"></div>
+<div id="sw-sf" class="dsw s1" style="left:400px; top:372px;"></div>
+<p id="n-sf" class="dname" style="left:444px; top:360px; width:500px;">small-few</p>
+<p class="dtext" style="left:400px; top:430px; width:600px;">1,871 pairs · median 488 lines · <b>1.4 % changed</b></p>
+<div id="c-sm" class="dcard" style="left:1112px; top:330px; width:680px; height:170px;"></div>
+<div id="sw-sm" class="dsw s2" style="left:1152px; top:372px;"></div>
+<p id="n-sm" class="dname" style="left:1196px; top:360px; width:500px;">small-many</p>
+<p class="dtext" style="left:1152px; top:430px; width:600px;">1,871 pairs · median 492 lines · <b>77 % changed</b></p>
+<div id="c-lf" class="dcard" style="left:360px; top:560px; width:680px; height:170px;"></div>
+<div id="sw-lf" class="dsw s3" style="left:400px; top:602px;"></div>
+<p id="n-lf" class="dname" style="left:444px; top:590px; width:500px;">large-few</p>
+<p class="dtext" style="left:400px; top:660px; width:600px;">465 pairs · median 3,106 lines · <b>0.5 % changed</b></p>
+<div id="c-lm" class="dcard" style="left:1112px; top:560px; width:680px; height:170px;"></div>
+<div id="sw-lm" class="dsw s4" style="left:1152px; top:602px;"></div>
+<p id="n-lm" class="dname" style="left:1196px; top:590px; width:500px;">large-many</p>
+<p class="dtext" style="left:1152px; top:660px; width:600px;">465 pairs · median 3,145 lines · <b>78 % changed</b></p>
+<p class="ginfo" style="left:360px; top:770px; width:1412px;">All from git’s repository (files changed by its last 1,000 commits). <i>Many</i>: the same old files, rewritten with git’s own kind of edits.</p>
+<div class="pageno"></div>
+<aside>All our inputs come from one real source, git's own repository: the files changed by its last 1,000 commits. We split them along two axes. First the size of the files: up to 2,000 lines, or more. Then the number of changes: the real edits change about 1 percent of the lines; for the many-changes inputs we took the same old files and rewrote them with the same kind of edits, until about 77 percent of the lines change. So between left and right, only the number of changes differs; between top and bottom, the size of the files.</aside>
+</section>

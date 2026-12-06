@@ -1,0 +1,2 @@
+input	pairs	median_lines	max_lines	total_lines	changed_pct	median_pair_changed_pct
+cut/L12800-t80-k100	100	12800	14785	2560966	78.9	79.0

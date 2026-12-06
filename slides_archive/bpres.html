@@ -1,0 +1,78 @@
+<section id="bpres" class="content" hidden>
+<p class="chapter">3 – BIT-PARALLEL LCS</p>
+<p class="title">Is bit-parallel faster than Myers?</p>
+<div class="dsw s1" style="left:168px; top:276px;"></div>
+<p class="lname" style="left:208px; top:274px; width:220px;">small-few</p>
+<div class="dsw s2" style="left:408px; top:276px;"></div>
+<p class="lname" style="left:448px; top:274px; width:220px;">small-many</p>
+<div class="dsw s3" style="left:648px; top:276px;"></div>
+<p class="lname" style="left:688px; top:274px; width:220px;">large-few</p>
+<div class="dsw s4" style="left:888px; top:276px;"></div>
+<p class="lname" style="left:928px; top:274px; width:220px;">large-many</p>
+<div class="mchart" style="left:128px; top:340px; width:1160px; height:560px;">
+<p class="axt" style="left:0px; top:-10px; width:400px;">Time of the whole diff</p>
+<div class="gline" style="left:110px; top:60px; width:1050px;"></div>
+<p class="tick" style="left:0px; top:48px;">10 s</p>
+<div class="gline" style="left:110px; top:160px; width:1050px;"></div>
+<p class="tick" style="left:0px; top:148px;">1 s</p>
+<div class="gline" style="left:110px; top:260px; width:1050px;"></div>
+<p class="tick" style="left:0px; top:248px;">100 ms</p>
+<div class="gline" style="left:110px; top:360px; width:1050px;"></div>
+<p class="tick" style="left:0px; top:348px;">10 ms</p>
+<div class="gline" style="left:110px; top:460px; width:1050px; background:#5f6473;"></div>
+<p class="tick" style="left:0px; top:448px;">1 ms</p>
+<div style="position:absolute; left:659px; top:40px; width:2px; height:420px; background:#d2d4e8;"></div>
+<div class="groups narrow" style="left:130px; top:60px; height:400px;">
+<div class="bars">
+<div class="barcol"><p class="bval">7.31</p><div class="bar s1" style="height:86px;"></div></div>
+<div class="barcol"><p class="bval">435</p><div class="bar s2" style="height:264px;"></div></div>
+<div class="barcol"><p class="bval">31.4</p><div class="bar s3" style="height:150px;"></div></div>
+<div class="barcol"><p class="bval">8632</p><div class="bar s4" style="height:394px;"></div></div>
+</div>
+</div>
+<div class="groups narrow fragment" data-fragment-index="2" style="left:380px; top:60px; height:400px;">
+<div class="bars">
+<div class="barcol"><p class="bval">2.22</p><div class="bar s1" style="height:35px;"></div></div>
+<div class="barcol"><p class="bval">35.7</p><div class="bar s2" style="height:155px;"></div></div>
+<div class="barcol"><p class="bval">42.2</p><div class="bar s3" style="height:163px;"></div></div>
+<div class="barcol"><p class="bval">3948</p><div class="bar s4" style="height:360px;"></div></div>
+</div>
+</div>
+<div class="groups narrow" style="left:690px; top:60px; height:400px;">
+<div class="bars">
+<div class="barcol"><p class="bval">2.60</p><div class="bar s1" style="height:42px;"></div></div>
+<div class="barcol"><p class="bval">9.19</p><div class="bar s2" style="height:96px;"></div></div>
+<div class="barcol"><p class="bval">30.6</p><div class="bar s3" style="height:149px;"></div></div>
+<div class="barcol"><p class="bval">139</p><div class="bar s4" style="height:214px;"></div></div>
+</div>
+</div>
+<div class="groups narrow fragment" data-fragment-index="2" style="left:940px; top:60px; height:400px;">
+<div class="bars">
+<div class="barcol"><p class="bval">1.91</p><div class="bar s1" style="height:28px;"></div></div>
+<div class="barcol"><p class="bval">3.89</p><div class="bar s2" style="height:59px;"></div></div>
+<div class="barcol"><p class="bval">6.28</p><div class="bar s3" style="height:80px;"></div></div>
+<div class="barcol"><p class="bval">350</p><div class="bar s4" style="height:254px;"></div></div>
+</div>
+</div>
+<p class="xlab" style="left:110px; top:476px; width:260px;">Myers<br>CPU (git)</p>
+<p class="xlab fragment" data-fragment-index="2" style="left:360px; top:476px; width:260px;">Myers<br>GPU</p>
+<p class="xlab" style="left:670px; top:476px; width:260px;">Bit-parallel<br>CPU</p>
+<p class="xlab fragment" data-fragment-index="2" style="left:920px; top:476px; width:260px;">Bit-parallel<br>GPU</p>
+</div>
+<div class="gpanel" style="left:1320px; width:472px; top:270px;">
+<div class="card tight">
+<p class="card-title fragment" data-fragment-index="1">On the CPU, against Myers</p>
+<p class="sentence fragment" data-fragment-index="1"><b>small-few:</b> <b><span style="color:#15803d">2.8×</span></b> faster</p>
+<p class="sentence fragment" data-fragment-index="1"><b>small-many:</b> <b><span style="color:#15803d">47×</span></b> faster</p>
+<p class="sentence fragment" data-fragment-index="1"><b>large-few:</b> <b><span style="color:#b45309">1.0×</span></b> the same</p>
+<p class="sentence fragment" data-fragment-index="1"><b>large-many:</b> <b><span style="color:#15803d">62×</span></b> faster</p>
+<p class="card-title fragment" data-fragment-index="2">On the GPU, against Myers</p>
+<p class="sentence fragment" data-fragment-index="2"><b>small-few:</b> <b><span style="color:#15803d">1.2×</span></b> faster</p>
+<p class="sentence fragment" data-fragment-index="2"><b>small-many:</b> <b><span style="color:#15803d">9.2×</span></b> faster</p>
+<p class="sentence fragment" data-fragment-index="2"><b>large-few:</b> <b><span style="color:#15803d">6.7×</span></b> faster</p>
+<p class="sentence fragment" data-fragment-index="2"><b>large-many:</b> <b><span style="color:#15803d">11×</span></b> faster</p>
+</div>
+</div>
+<div class="pageno"></div>
+<aside>Myers on the left, bit-parallel on the right; in each half the CPU version first. On the CPU, bit-parallel against git: 2.8× on small-few, 47× on small-many, 1.0× on large-few, 62× on large-many. Now the two GPU versions appear, each on the right of its CPU version. On the GPU, bit-parallel against Myers: 1.2× on small-few, 9.2× on small-many, 6.7× on large-few, 11× on large-many.</aside>
+</section>

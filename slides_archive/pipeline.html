@@ -1,0 +1,22 @@
+<section id="pipeline" hidden class="content">
+<p class="chapter">3 – BIT-PARALLEL LCS</p>
+<p class="title">What runs on the GPU?</p>
+<p class="lead">Four kernels per group of file pairs. The input is one integer id per line (equal lines, equal ids).</p>
+<div class="body">
+<div class="flow">
+<div class="step"><p class="stepname">k_reduce</p><p>one block per pair: trim equal ends, drop lines found in one file only</p></div>
+<svg class="arrow" viewBox="0 0 56 24" width="56" height="24" aria-label="then"><defs><marker id="mk-p1" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#054b79"/></marker></defs><line x1="2" y1="12" x2="46" y2="12" stroke="#054b79" stroke-width="4" marker-end="url(#mk-p1)"/></svg>
+<div class="step"><p class="stepname">k_eq</p><p>one warp per 32 columns: the <i>Eq</i> bit masks of the band</p></div>
+<svg class="arrow" viewBox="0 0 56 24" width="56" height="24" aria-label="then"><defs><marker id="mk-p2" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#054b79"/></marker></defs><line x1="2" y1="12" x2="46" y2="12" stroke="#054b79" stroke-width="4" marker-end="url(#mk-p2)"/></svg>
+<div class="step"><p class="stepname">k_dp</p><p>one warp per pair: the skewed bit-parallel DP, stores <i>V</i></p></div>
+<svg class="arrow" viewBox="0 0 56 24" width="56" height="24" aria-label="then"><defs><marker id="mk-p3" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#054b79"/></marker></defs><line x1="2" y1="12" x2="46" y2="12" stroke="#054b79" stroke-width="4" marker-end="url(#mk-p3)"/></svg>
+<div class="step"><p class="stepname">k_trace</p><p>one warp per pair: walks back and marks the kept lines</p></div>
+</div>
+<div class="card">
+<p class="sentence"><b>Host side:</b> pairs sorted largest first, split into 8 groups on 4 CUDA streams, so the upload of one group overlaps the kernels of another. Pinned host memory, one device allocation.</p>
+<p class="sentence"><b>Output:</b> the hunks of every pair, checked valid and of minimal cost against git.</p>
+</div>
+</div>
+<div class="pageno"></div>
+<aside>The whole pipeline: lines are integer ids, as git prepares them. The first kernel removes the common prefix and suffix and the lines that exist in one file only, which keeps the LCS exact. Then the Eq masks, the bit-parallel DP, and the traceback that marks which lines are kept. On the host, groups of pairs run on four streams so copies overlap with kernels.</aside>
+</section>

@@ -1,0 +1,37 @@
+input	tool	threads	median_ms	runs_ms
+split/bun-edit-short	xdiff	16	3.006	3.006 4.228 4.238 2.995 2.788
+split/bun-edit-short	gpudiff-myers	gpu	1.143	1.147 1.141 1.134 1.143 1.144
+split/bun-edit-short	bpcpu	8	0.899	0.899 0.824 0.920 0.801 0.913
+split/bun-edit-short	gpudiff	gpu	0.500	0.499 0.512 0.508 0.500 0.499
+split/bun-edit-short	lcs-cpu	8	0.574405	0.574405 0.606405 0.563094 0.618711 0.569259
+split/bun-edit-short	xdiff-1	1	3.493	3.321 3.493 3.521
+split/bun-edit-long	xdiff	16	5.045	5.545 5.045 5.387 4.683 5.034
+split/bun-edit-long	gpudiff-myers	gpu	1.330	1.342 1.330 1.330 1.335 1.330
+split/bun-edit-long	bpcpu	64	1.654	1.710 1.672 1.654 1.423 1.119
+split/bun-edit-long	gpudiff	gpu	0.639	0.624 0.639 0.644 0.652 0.636
+split/bun-edit-long	lcs-cpu	8	1.141724	1.157445 1.191337 0.986063 1.141724 0.958864
+split/bun-edit-long	xdiff-1	1	1.880	1.968 1.849 1.880
+split/bun-edit-rw-short	xdiff	32	63.765	63.765 58.100 59.058 68.947 64.524
+split/bun-edit-rw-short	gpudiff-myers	gpu	11.917	11.883 11.917 11.931 11.932 11.909
+split/bun-edit-rw-short	bpcpu	8	1.455	1.605 1.551 1.399 1.455 1.432
+split/bun-edit-rw-short	gpudiff	gpu	0.839	0.834 0.839 0.845 0.841 0.833
+split/bun-edit-rw-short	lcs-cpu	8	1.395242	1.515929 1.504805 1.216532 1.124101 1.395242
+split/bun-edit-rw-short	xdiff-1	1	343.588	348.612 343.588 342.685
+split/bun-edit-rw-long	xdiff	16	1164.706	1057.467 1144.396 1164.706 1197.884 1190.949
+split/bun-edit-rw-long	gpudiff-myers	gpu	352.894	330.500 328.222 356.327 352.894 356.853
+split/bun-edit-rw-long	bpcpu	8	7.167	8.870 7.167 6.685 7.421 6.959
+split/bun-edit-rw-long	gpudiff	gpu	7.960	7.960 7.947 7.966 7.966 7.958
+split/bun-edit-rw-long	lcs-cpu	8	5.713107	4.067236 5.713107 9.111258 8.731495 5.338444
+split/bun-edit-rw-long	xdiff-1	1	2910.074	2910.074 2909.572 3039.735
+split/git-log-short	xdiff	32	7.484	7.328 7.761 7.484 7.400 7.579
+split/git-log-short	gpudiff-myers	gpu	2.204	2.192 2.204 2.204 2.235 2.188
+split/git-log-short	bpcpu	16	2.565	2.332 2.565 2.355 2.659 2.767
+split/git-log-short	gpudiff	gpu	1.892	1.892 1.898 1.904 1.883 1.862
+split/git-log-short	lcs-cpu	16	2.481359	2.146583 2.414441 2.563320 2.481359 2.551522
+split/git-log-short	xdiff-1	1	24.119	24.119 24.064 24.147
+split/git-log-long	xdiff	8	31.402	31.402 31.037 64.903 31.072 63.297
+split/git-log-long	gpudiff-myers	gpu	42.316	42.283 42.304 42.326 42.316 42.332
+split/git-log-long	bpcpu	16	32.257	34.077 32.617 29.854 32.257 24.665
+split/git-log-long	gpudiff	gpu	6.299	6.298 6.325 6.295 6.299 6.320
+split/git-log-long	lcs-cpu	64	47.158639	47.158639 42.806554 47.413262 48.366374 26.385973
+split/git-log-long	xdiff-1	1	82.032	82.635 81.995 82.032
