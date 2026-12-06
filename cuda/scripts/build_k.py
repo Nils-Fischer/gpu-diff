@@ -555,12 +555,12 @@ def map_slides():
           gif_img('gpuwin', 'Animated maps over K = 1 to 100: speed-up of the GPU over the CPU for Myers and for bit-parallel, per file length and share of changed lines.', MAPH, 250)
           + trends(128, 800, [
                 ('Long files, few changes → CPU, even at <i>K</i> = 100.', [('HARDWARE', 'A GPU thread walks the equal lines about 10× slower.')]),
-                ('Long files, many changes → GPU, a little.', [('HARDWARE', 'The warp shares the many diagonals of each round.')]),
-                ('Short files → CPU at small <i>K</i>, GPU at large <i>K</i>.', [('FIXED COST', 'The GPU’s 0.1 ms per diff is shared by the <i>K</i> files.')])])
+                ('Long files, many changes → GPU, a little.', [('HARDWARE', 'The warp shares the many diagonals of each round.')])])
           + trends(960, 832, [
-                ('Long files, few changes → GPU, from <i>K</i> = 1.', [('HARDWARE', 'The wave keeps the 32 threads of the warp busy.')]),
-                ('Longest files, many changes → CPU, even at <i>K</i> = 100.', [('HARDWARE', 'The GPU computes wide bands slowly.')]),
-                ('Short files → CPU at small <i>K</i>, GPU at large <i>K</i>.', [('FIXED COST', 'The GPU’s 0.1 ms per diff is shared by the <i>K</i> files.')])]),
+                ('Long files, few changes → GPU, from <i>K</i> = 1.', [('HARDWARE', 'The 32 threads split the rows and all work at each step.')]),
+                ('Longest files, many changes → CPU, even at <i>K</i> = 100.', [('HARDWARE', 'The whole table must be computed, the GPU does it slowly.')])])
+          + trends(128, 1664, [
+                ('Beyond <i>K</i> = 32 → the GPU, almost everywhere, for both algorithms.', [('HARDWARE', 'Parallelism between files. The CPU has 32 cores, the GPU runs all <i>K</i> files at once.')])], top=890),
           f"Does the GPU pay off? Each cell: the CPU time divided by the GPU time, same algorithm; green, the GPU wins; the animation goes from diffs of one file to diffs of 100 files. "
           f"With one file, the GPU gets a single warp: Myers on the GPU wins {mg1[0]} of the {n} cells, bit-parallel on the GPU {bg1[0]}, up to {bg1[1]:.1f} times, on long files with a few percent changed. "
           f"Small files are deep red: the fixed cost of the GPU, about 0.1 to 0.2 milliseconds per diff, is more than the whole diff on the CPU. "
@@ -619,7 +619,7 @@ def map_slides():
                 ('git → few changes, on long files at <i>K</i> = 1, then on small files.', [('ALGORITHM', 'With <i>D</i> small, git has little work.'),
                                                                                         ('FIXED COST', 'Threads and the GPU cost more than they bring.')]),
                 ('Bit&#8209;parallel CPU → short files at <i>K</i> = 1, the longest files with many changes at any <i>K</i>.', [('ALGORITHM', 'On short files, one thread of it beats git.'),
-                                                                                        ('HARDWARE', 'On wide bands the GPU is slow.')]),
+                                                                                        ('HARDWARE', 'There the whole table must be computed, the GPU does it slowly.')]),
                 ('Bit&#8209;parallel GPU → long files from <i>K</i> = 1, almost everything once <i>K</i> passes 32.', [('HARDWARE', 'The CPU has 32 cores, the GPU still runs all <i>K</i> files at once.')])], top=715),
           f"So which one? Each cell shows the fastest version; the deeper the colour, the larger its lead. With one file per diff, cells won: {say(1)}. "
           f"With 2 files: {say(2)}. With 20 files: {say(20)}. With 50 files: {say(50)}. With 100 files: {say(KM)}. "
