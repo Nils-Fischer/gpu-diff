@@ -2,12 +2,17 @@
 <p class="chapter">4 – RESULTS</p>
 <p class="title">Which algorithm is faster?</p>
 <p class="ginfo" style="left:128px; top:214px; width:1664px;">Time of Myers ÷ time of bit-parallel on the same device, for <b>one diff of <i>K</i> files</b>.</p>
-<img src="/_blob/9a8aa6579f6350b7d6d4a65e4ac2f1d6" alt="Animated maps over K = 1 to 100: speed-up of bit-parallel over Myers on the CPU and on the GPU." style="position:absolute; left:128px; top:250px; width:1664px; height:560px; object-fit:contain;">
-<div class="cside" style="left:320px; top:790px; width:580px;">
-<p class="dash fragment" data-fragment-index="1">– <b>Myers wins long files with 1–2 % changed,</b> whatever <i>K</i>: its work grows with the changes, bit-parallel’s with the length.</p>
+<img src="/_blob/9a8aa6579f6350b7d6d4a65e4ac2f1d6" alt="Animated maps over K = 1 to 100: speed-up of bit-parallel over Myers on the CPU and on the GPU." style="position:absolute; left:128px; top:250px; width:1664px; height:520px; object-fit:contain;">
+<div class="cside" style="left:320px; top:780px; width:570px;">
+<p class="claim fragment" data-fragment-index="1">Myers wins on <span style="color:#016bb4">long files</span> with <span style="color:#016bb4">few changes</span>, whatever <i>K</i>.</p>
+<p class="why fragment" data-fragment-index="1">Myers does about <i>D</i>² steps, bit-parallel about <i>N</i>·<i>D</i>&#160;÷&#160;64 (its band): Myers does less while <i>D</i>&#160;&lt;&#160;<i>N</i>&#160;÷&#160;64. On short files, fixed costs decide.</p>
 </div>
-<div class="cside" style="left:905px; top:790px; width:580px;">
-<p class="dash fragment" data-fragment-index="1">– <b>Bit-parallel wins almost everywhere:</b> with few changes, Myers has few diagonals and most of the warp waits.</p>
+<div class="cside" style="left:905px; top:780px; width:570px;">
+<p class="claim fragment" data-fragment-index="1">Myers wins on <span style="color:#016bb4">small files</span> with <span style="color:#016bb4">few changes</span>, by a little.</p>
+<p class="why fragment" data-fragment-index="1">Both use only a few threads of the warp, and the GPU’s fixed cost, about 0.1 ms per diff, outweighs the diff itself.</p>
+</div>
+<div class="cside" style="left:220px; top:960px; width:1365px;">
+<p class="claim fragment" data-fragment-index="1" style="text-align:center;">Bit-parallel wins everywhere else.</p>
 </div>
 <div class="pageno"></div>
 <aside>Next, the algorithm, each on the same device; green, bit-parallel wins. On the CPU, with one file per diff, bit-parallel wins 53 of the 63 cells, up to 350 times with many changes, because its work follows the lines and not the changes; Myers keeps long files with 1 or 2 percent changed, by up to 3.7 times. On the GPU bit-parallel wins 56 cells. The map hardly moves with K: the algorithm matters inside each file, whatever the number of files.</aside>
