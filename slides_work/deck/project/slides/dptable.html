@@ -59,29 +59,22 @@
 <div class="tkept fragment" data-fragment-index="6" style="left:520px; top:542px;"></div>
 <div class="tkept fragment" data-fragment-index="6" style="left:736px; top:686px;"></div>
 <div class="tkept fragment" data-fragment-index="6" style="left:844px; top:830px;"></div>
-<p class="tc tbit fragment" data-fragment-index="7" style="left:416px; top:474px;">1</p>
-<p class="tc tbit fragment" data-fragment-index="7" style="left:524px; top:474px;">1</p>
-<p class="tc tbit fragment" data-fragment-index="7" style="left:524px; top:546px;">2</p>
-<p class="tc tbit fragment" data-fragment-index="7" style="left:632px; top:474px;">1</p>
-<p class="tc tbit fragment" data-fragment-index="7" style="left:632px; top:546px;">2</p>
-<p class="tc tbit fragment" data-fragment-index="7" style="left:740px; top:474px;">1</p>
-<p class="tc tbit fragment" data-fragment-index="7" style="left:740px; top:546px;">2</p>
-<p class="tc tbit fragment" data-fragment-index="7" style="left:740px; top:690px;">3</p>
-<p class="tc tbit fragment" data-fragment-index="7" style="left:848px; top:474px;">1</p>
-<p class="tc tbit fragment" data-fragment-index="7" style="left:848px; top:546px;">2</p>
-<p class="tc tbit fragment" data-fragment-index="7" style="left:848px; top:690px;">3</p>
-<p class="tc tbit fragment" data-fragment-index="7" style="left:848px; top:834px;">4</p>
-<div class="gring fragment" data-fragment-index="8" style="left:840px; top:394px; width:116px; height:512px;"></div>
+<div class="tlcs fragment" data-fragment-index="6" style="left:196px; top:470px;"></div>
+<div class="tlcs fragment" data-fragment-index="6" style="left:196px; top:542px;"></div>
+<div class="tlcs fragment" data-fragment-index="6" style="left:196px; top:686px;"></div>
+<div class="tlcs fragment" data-fragment-index="6" style="left:196px; top:830px;"></div>
+<div class="tlcs fragment" data-fragment-index="6" style="left:412px; top:326px;"></div>
+<div class="tlcs fragment" data-fragment-index="6" style="left:520px; top:326px;"></div>
+<div class="tlcs fragment" data-fragment-index="6" style="left:736px; top:326px;"></div>
+<div class="tlcs fragment" data-fragment-index="6" style="left:844px; top:326px;"></div>
 <div class="gpanel" style="left:1010px; width:782px; top:300px;">
 <div class="card tight">
-<p class="sentence">A cell: the <b>LCS</b> (longest common subsequence) of the old lines down to its row and the new lines up to its column.</p>
+<p class="sentence">A cell: the length of the longest common subsequence (<b>LCS</b>) of the old lines down to its row and the new lines up to its column.</p>
 <p class="sentence"><b>Same letter:</b> the cell up-left + 1.<br><b>Different:</b> the larger of the cell above and the cell on the left.</p>
-<p class="sentence fragment" data-fragment-index="5">Bottom right: <b>LCS = 4</b>, so <i>D</i> = 6 + 5 − 2 · 4 = <b>3</b>, as Myers.</p>
-<p class="sentence fragment" data-fragment-index="6">Walking back from the corner: the <b><span style="color:#15803d">kept lines</span></b> A B D F.</p>
-<p class="sentence fragment" data-fragment-index="7">Down a column the value grows by <b>0 or 1</b> (<b><span style="color:#016bb4">blue</span></b>): one bit per row.</p>
-<p class="sentence fragment" data-fragment-index="8">A column needs only the one before: <b>64 rows = one 64&#8209;bit word</b>, updated by one addition and a few logic operations.</p>
+<p class="sentence fragment" data-fragment-index="5">Bottom right: <b>LCS = 4</b>, so <i>D</i> = 6 + 5 − 2 · 4 = <b>3</b> changes, as Myers.</p>
+<p class="sentence fragment" data-fragment-index="6">Walking back from the corner gives the LCS itself, <b><span style="color:#15803d">A B D F</span></b>: the kept lines, so the minimal diff.</p>
 </div>
 </div>
 <div class="pageno"></div>
-<aside>Our first idea is another algorithm for the same diff. The letters of the two files go to the edges of a table: the old file down the side, the new file along the top, with a row and a column of zeros. A cell holds the longest common subsequence of the old lines down to its row and the new lines up to its column. Two rules fill it. Same letter: take the cell up-left and add one. Different letters: take the larger of the cell above and the cell on the left. We fill it column by column: A, B, X, D, F. Bottom right we read 4, so 3 changes, the same answer as Myers. To know which lines, we walk back from the corner: the matches A, B, D and F are the kept lines. Now the trick. Going down a column the value only grows by 0 or 1, in blue, so one bit per row is enough. And a column only needs the one before, with the same work whatever the changes: 64 rows fit in one 64-bit word, updated with one addition and a few logic operations.</aside>
+<aside>Our first idea is another algorithm for the same diff. The letters of the two files go to the edges of a table: the old file down the side, the new file along the top, with a row and a column of zeros. A cell holds the length of the longest common subsequence of the old lines down to its row and the new lines up to its column. Two rules fill it. Same letter: take the cell up-left and add one. Different letters: take the larger of the cell above and the cell on the left. We fill it column by column: A, B, X, D, F. Bottom right we read 4, so 3 changes, the same answer as Myers. And walking back from the corner gives the common subsequence itself, A, B, D, F: the kept lines, so the minimal diff. Each column only needs the one before: that is what we will run in parallel.</aside>
 </section>

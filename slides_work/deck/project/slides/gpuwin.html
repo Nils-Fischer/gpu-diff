@@ -2,7 +2,11 @@
 <p class="chapter">4 – RESULTS</p>
 <p class="title">When does the GPU pay off?</p>
 <p class="ginfo" style="left:128px; top:214px; width:1664px;">Time on the CPU ÷ time on the GPU, same algorithm, for <b>one diff of <i>K</i> files</b>.</p>
-<img src="/_blob/bf8b456c5fb6a13800f4ff549e215949" alt="Animated maps over K = 1 to 100: speed-up of the GPU over the CPU for Myers and for bit-parallel, per file length and share of changed lines." style="position:absolute; left:128px; top:270px; width:1664px; height:680px; object-fit:contain;">
+<img src="/_blob/bf8b456c5fb6a13800f4ff549e215949" alt="Animated maps over K = 1 to 100: speed-up of the GPU over the CPU for Myers and for bit-parallel, per file length and share of changed lines." style="position:absolute; left:128px; top:250px; width:1664px; height:560px; object-fit:contain;">
+<div class="concls">
+<p class="concl fragment" data-fragment-index="1"><b>Even with 100 files, Myers stays faster on the CPU for long files with 1–2 % changed.</b> Few changes, few diagonals per round: most of the warp waits.</p>
+<p class="concl fragment" data-fragment-index="2"><b>And bit-parallel stays faster on the CPU for the longest files with many changes.</b> These diffs leave the band the GPU computes first, and it runs again, wider.</p>
+</div>
 <div class="pageno"></div>
 <aside>Does the GPU pay off? Each cell: the CPU time divided by the GPU time, same algorithm; green, the GPU wins; the animation goes from diffs of one file to diffs of 100 files. With one file, the GPU gets a single warp: Myers on the GPU wins 14 of the 63 cells, bit-parallel on the GPU 15, up to 3.5 times, on long files with a few percent changed. Small files are deep red: the fixed cost of the GPU, about 0.1 to 0.2 milliseconds per diff, is more than the whole diff on the CPU. With 20 files per diff, the GPU has 20 warps and the CPU 20 threads: the GPU now wins 25 cells for Myers and 32 for bit-parallel. Then it tips: with 50 files bit-parallel on the GPU wins 60 cells, with 100 files 61, up to 7 times, and Myers on the GPU 56. The reason is our machine: its CPU has 32 cores, so beyond 32 files the CPU barely gains, while the GPU has 72 multiprocessors and keeps gaining. A CPU with more cores would move this point.</aside>
 </section>
