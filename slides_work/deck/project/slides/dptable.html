@@ -3,6 +3,8 @@
 <p class="title">Another algorithm: bit-parallel</p>
 <div id="fa" class="tframe" style="left:194px; top:468px; width:112px; height:440px;"></div>
 <div id="fb" class="tframe" style="left:410px; top:324px; width:548px; height:76px;"></div>
+<p id="mlab" class="dimlab" style="left:410px; top:276px; width:548px;"><i>M</i>&#160;=&#160;5</p>
+<p id="nlab" class="dimlab" style="left:194px; top:914px; width:112px;"><i>N</i>&#160;=&#160;6</p>
 <p class="tcorner" style="left:200px; top:330px;">old \ new</p>
 <p id="ln0" class="thnew" style="left:416px; top:330px;">A</p>
 <p id="ln1" class="thnew" style="left:524px; top:330px;">B</p>
@@ -71,12 +73,12 @@
 <p class="tlcs fragment" data-fragment-index="6" style="left:844px; top:326px;">F</p>
 <div class="gpanel" style="left:1010px; width:782px; top:240px;">
 <div class="card tight">
-<p class="sentence">The same table, now filled in full. A cell: the length of the longest common subsequence (<b>LCS</b>) of the old lines down to its row and the new lines up to its column.</p>
+<p class="card-title">Bit-parallel</p>
+<p class="sentence">Same table, now every cell is filled: the length of the longest common subsequence (<b>LCS</b>) of the old lines down to its row and the new lines up to its column.</p>
 <p class="sentence"><b>Same letter:</b> the cell up-left + 1.<br><b>Different:</b> the larger of the cell above and the cell on the left.</p>
-<p class="sentence fragment" data-fragment-index="5">Bottom right: <b>LCS = 4</b>, so <i>D</i> = 6 + 5 − 2 · 4 = <b>3</b> changes, as Myers.</p>
-<p class="sentence fragment" data-fragment-index="6">Walking back from the corner gives the LCS itself, <b><span style="color:#15803d">A&#160;B&#160;D&#160;F</span></b>: the kept lines, so the minimal diff.</p>
-<p class="sentence fragment" data-fragment-index="7">Every cell: <i>N</i>·<i>M</i>. But down a column a cell grows by 0 or 1: one bit per row, so one 64-bit word computes 64 rows at once, <i>N</i>·<i>M</i>&#160;÷&#160;64.</p>
-<p class="sentence fragment" data-fragment-index="7">Few changes keep the path near the diagonal: only a band about <i>D</i> wide is filled. Cost: <b style="white-space:nowrap;">O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>M</i>·<i>D</i>&#160;÷&#160;64)</b>, cheaper than Myers once <i>D</i>&#160;&gt;&#160;<i>M</i>&#160;÷&#160;64.</p>
+<p class="sentence fragment" data-fragment-index="5">Bottom right: <b>LCS = 4</b>, so <i>D</i> = <i>N</i> + <i>M</i> − 2 · LCS = 6 + 5 − 8 = <b>3</b> changes, as Myers.</p>
+<p class="sentence fragment" data-fragment-index="6">Walking back from the corner gives the LCS itself, <b><span style="color:#15803d">A&#160;B&#160;D&#160;F</span></b>: the kept lines.</p>
+<p class="sentence fragment" data-fragment-index="6">Cost: <b style="white-space:nowrap;">O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>M</i>·<i>D</i>&#160;÷&#160;64)</b>.</p>
 </div>
 </div>
 <div class="pageno"></div>

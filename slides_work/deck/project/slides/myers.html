@@ -3,6 +3,8 @@
 <p class="title">How does git diff one file?</p>
 <div id="fa" class="tframe" style="left:194px; top:468px; width:112px; height:440px;"></div>
 <div id="fb" class="tframe" style="left:410px; top:324px; width:548px; height:76px;"></div>
+<p id="mlab" class="dimlab" style="left:410px; top:276px; width:548px;"><i>M</i>&#160;=&#160;5</p>
+<p id="nlab" class="dimlab" style="left:194px; top:914px; width:112px;"><i>N</i>&#160;=&#160;6</p>
 <p class="tcorner" style="left:200px; top:330px;">old \ new</p>
 <p id="ln0" class="thnew" style="left:416px; top:330px;">A</p>
 <p id="ln1" class="thnew" style="left:524px; top:330px;">B</p>
@@ -83,17 +85,19 @@
 <path d="M790,748 L790,768" stroke="#b91c1c" stroke-width="6" stroke-opacity="0.85" fill="none" marker-end="url(#my-ar-r)"/>
 <path d="M812,808 L876,852" stroke="#15803d" stroke-width="6" stroke-opacity="0.85" fill="none" marker-end="url(#my-ar-g)"/>
 </svg>
-<div class="gpanel" style="left:1010px; width:782px; top:240px;">
+<div class="gpanel" style="left:1010px; width:782px; top:200px;">
 <div class="card tight">
 <p class="card-title">Myers’ algorithm (1986)</p>
-<p class="sentence">Old file down the side (<i>N</i>&#160;=&#160;6 lines), new file across (<i>M</i>&#160;=&#160;5). A step on the diagonal keeps a line, for free. A step down removes a line, a step right adds one.</p>
-<p class="sentence">A minimal diff is the path to the bottom-right corner with the fewest steps off the diagonal.</p>
-<p class="sentence fragment" data-fragment-index="1">Round <i>d</i>&#160;=&#160;0,&#160;1,&#160;2&#160;…: every diagonal takes one more change, then slides along equal lines for free. A cell shows the round that reached it.</p>
-<p class="sentence fragment" data-fragment-index="4">Round 3 reaches the corner: <b><i>D</i>&#160;=&#160;3</b> changes. <span style="color:#15803d">Kept</span>, <span style="color:#b91c1c">removed</span>, <span style="color:#016bb4">added</span>.</p>
-<p class="sentence fragment" data-fragment-index="5">Only cells near the path are visited, 13 of the 42. Cost: <b style="white-space:nowrap;">O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²)</b>, at worst O((<i>N</i>&#160;+&#160;<i>M</i>)·<i>D</i>).</p>
-<p class="sentence fragment" data-fragment-index="5">In git, this is <b>git diff --minimal</b>, run on the CPU.</p>
+<p class="sentence mono">N = 6&#160;&#160;# lines of the old file<br>M = 5&#160;&#160;# lines of the new file<br>D = min cost to reach the corner</p>
+<p class="sentence mono"># ↘ keep: free&#160;&#160;↓ remove: 1&#160;&#160;→ add: 1</p>
+<p class="sentence mono">for d in 0, 1, 2 …:<br>&#160;&#160;go as far as possible<br>&#160;&#160;with at most d changes<br>&#160;&#160;stop at the corner</p>
+<p class="sentence mono fragment" data-fragment-index="1">d = 0: corner not reached</p>
+<p class="sentence mono fragment" data-fragment-index="2">d = 1: corner not reached</p>
+<p class="sentence mono fragment" data-fragment-index="3">d = 2: corner not reached</p>
+<p class="sentence mono fragment" data-fragment-index="4"><b>d = 3: reached, D = 3</b><br><span style="color:#15803d">kept</span>, <span style="color:#b91c1c">removed</span>, <span style="color:#016bb4">added</span></p>
+<p class="sentence fragment" data-fragment-index="5">Cost: <b style="white-space:nowrap;">O(<i>N</i>&#160;+&#160;<i>M</i>&#160;+&#160;<i>D</i>²)</b>, at worst O((<i>N</i>&#160;+&#160;<i>M</i>)·<i>D</i>).<br>In git, this is <b>git diff --minimal</b>, run on the CPU.</p>
 </div>
 </div>
 <div class="pageno"></div>
-<aside>Zoom on one file, and the table every minimal diff works on: the old file down the side, the new file across. A path from the top-left corner to the bottom-right corner is a diff: a diagonal step keeps a line and is free, a step down removes a line, a step right adds one. The minimal diff is the path with the fewest steps off the diagonal. Myers searches it by rounds. Round 0: with no change, it slides along A and B. Round 1: each diagonal takes one change, removing C or adding X, and nothing more slides. Round 2: removing C and adding X lets D slide for free. Round 3: removing E lets F slide, and we reach the corner: 3 changes, the minimum, because every earlier round failed. The diagonals of a round do not depend on each other: that is what we will run in parallel. Myers never fills the table: it only visits cells near the path, 13 of 42 here. Its slides read each line about once, and its rounds take about D squared steps, so in practice N plus M plus D squared; at worst N plus M times D. This is what git diff --minimal runs, on the CPU.</aside>
+<aside>Zoom on one file, on the table every minimal diff works on: the old file down the side, N = 6 lines, the new file across, M = 5. A path from the top-left corner to the bottom-right corner is a diff: a diagonal step keeps a line and is free, a step down removes a line, a step right adds one, each costing 1. D is the minimal cost to reach the corner. Myers tries d = 0, 1, 2 and so on: with at most d changes, how far can it get? With 0, it slides along A and B and stops at C. With 1, removing C or adding X, nothing more slides. With 2, removing C and adding X lets D slide for free. With 3, removing E lets F slide and we reach the corner: D = 3, the minimum, since every smaller d failed. The path: A, B, D, F kept, C and E removed, X added. Myers never fills the table, it only visits cells near the path. Its slides read each line about once, N plus M, and its rounds take about D squared steps: N plus M plus D squared in practice, N plus M times D at worst. The diagonals of one round do not depend on each other: that is what we will run in parallel. This is what git diff --minimal runs, on the CPU.</aside>
 </section>

@@ -263,3 +263,6 @@ section.cover { padding: 0; }
 .te { position: absolute; box-sizing: border-box; width: 100px; height: 64px; border: 2px solid var(--rule); background: var(--page); }
 .tv { position: absolute; box-sizing: border-box; width: 100px; height: 64px; border: 2px solid var(--banner); background: var(--callout); color: var(--banner); text-align: center; font-size: 30px; line-height: 60px; font-weight: 800; font-family: 'JetBrains Mono', Consolas, monospace; }
 .tframe { position: absolute; box-sizing: border-box; border: 3px solid var(--deep); }
+/* the algorithm written as code (myers); sizes of the files on the table */
+.mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 24px; line-height: 1.4; }
+.dimlab { position: absolute; font-size: 28px; line-height: 1.2; font-weight: 700; text-align: center; color: var(--chapter); }
