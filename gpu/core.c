@@ -9,6 +9,7 @@
 // three decimals.
 #include "../fuzz/xinclude.h"
 #include "../fuzz/vendor/xdiffi.c"
+#include "xprepare-min.h"
 #include <omp.h>
 #include <time.h>
 
@@ -72,12 +73,26 @@ static void run(Case *c) {
   mmfile_t ma = {(char *)&c->a, 0}, mb = {(char *)&c->b, 0};
   xpparam_t p; memset(&p, 0, sizeof(p));
   p.flags = (c->minimal ? XDF_NEED_MINIMAL : 0) | (c->indent ? XDF_INDENT_HEURISTIC : 0);
+  /* As xdl_prepare_env: count each line id in both files, then trim the
+     common ends and discard the lines with no match (xdl_optimize_ctxs). */
+  long nid = 0;
+  for (long i = 0; i < c->a.n; i++) if (c->a.ids[i] >= nid) nid = c->a.ids[i] + 1;
+  for (long i = 0; i < c->b.n; i++) if (c->b.ids[i] >= nid) nid = c->b.ids[i] + 1;
+  xdlclass_t *cls = calloc(nid + 1, sizeof(*cls));
+  xdlclass_t **rc = malloc((nid + 1) * sizeof(*rc));
+  for (long i = 0; i <= nid; i++) rc[i] = &cls[i];
+  for (long i = 0; i < c->a.n; i++) cls[c->a.ids[i]].len1++;
+  for (long i = 0; i < c->b.n; i++) cls[c->b.ids[i]].len2++;
+  xdlclassifier_t cf = {rc, p.flags};
+  if (xdl_trim_ends(&c->env.xdf1, &c->env.xdf2) < 0 ||
+      xdl_cleanup_records(&cf, &c->env.xdf1, &c->env.xdf2) < 0) abort();
   xdfenv_t e;
   if (xdl_do_diff(&ma, &mb, &p, &e)) abort();
   xdl_change_compact(&e.xdf1, &e.xdf2, p.flags);
   xdl_change_compact(&e.xdf2, &e.xdf1, p.flags);
   if (xdl_build_script(&e, &c->s)) abort();
   c->ns = now_ns() - t;
+  free(rc); free(cls);
 }
 int main(int argc, char **argv) {
   if (argc < 2) return 2;

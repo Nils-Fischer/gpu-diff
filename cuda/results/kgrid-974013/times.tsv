@@ -1,0 +1,4 @@
+input	version	K	operations	median_ms	runs_ms
+real/git-log/min	git	0	994	84.279	84.213 84.087 84.789 84.645 84.279
+real/git-log/min	myers-cpu	0	994	171.675	171.675 172.500 173.510 169.468 169.766
+real/git-log/min	myers-cpu-spin	0	994	173.695	176.184 174.399 173.695 170.049 169.511

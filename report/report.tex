@@ -1,0 +1,491 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[labelsep=period,font=small]{caption}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+\setlist{nosep,leftmargin=*}
+\algrenewcommand\alglinenumber[1]{\footnotesize #1}
+\setlength{\parskip}{3pt}
+\setlength{\emergencystretch}{2em}
+\input{numbers}
+
+\title{GPU-Accelerated Line Diff with Myers and Bit-Parallel LCS in CUDA}
+\author{Nils Fischer -- Rapha\"el Mouchonnet}
+\date{Computing for Data Science 2 -- Final project report}
+
+\begin{document}
+\maketitle
+
+%==============================================================================
+\section{Problem statement and motivation}
+%==============================================================================
+
+A diff turns one version of a file into the next with the fewest deleted and
+inserted lines, and version control runs it all the time, in \texttt{git diff},
+\texttt{git log -p}, code review and merges. Git computes it with Myers'
+algorithm~\cite{myers86} in its \texttt{xdiff} library~\cite{xdiff}, on a
+single CPU thread and one file after another. In minimal mode
+(\texttt{--minimal}) the result is the shortest edit script. Since the cost of
+Myers' algorithm grows with the square of the number of changes $D$, a heavily
+rewritten file (a port, a generated file, a large refactoring) is slow, while a
+file with a few changed lines is very fast.
+
+Our question is how to make git's diff faster. We allow ourselves two
+optimisations, which can be used alone or together, one that replaces Myers'
+algorithm with a bit-parallel LCS algorithm and one that moves the work to the
+GPU. Starting from git's own code, we build one version for each combination
+(Section~\ref{sec:design}) and test every version along the three dimensions of
+the problem, which are the length of the files, the share of changed lines and
+the number $K$ of files in one diff. This shows which optimisation acts on
+which dimension, and therefore when we can hope to beat \texttt{git diff}.
+
+%==============================================================================
+\section{Existing work}
+%==============================================================================
+
+\textbf{Myers' O(ND) algorithm.} Myers~\cite{myers86} searches the edit graph
+in rounds $d=0,1,2,\dots$, where round $d$ finds on each diagonal the furthest
+point reachable with $d$ changes and then follows the run of equal lines that
+starts there (the ``snake''). The cost is $O((N+M)D)$, and a linear-space
+variant splits the problem at the middle of the path. Git's \texttt{xdiff}
+implements this variant, after removing the common prefix and suffix and the
+lines that occur in one file only.
+
+\textbf{Bit-parallel LCS.} The diff can also be read from the longest common
+subsequence (LCS) of the two files, since $D = N + M - 2\,\mathrm{LCS}$, and
+the LCS is given by a dynamic programming table of $N\times M$ cells. Allison
+and Dix~\cite{allison86} and Crochemore et al.~\cite{crochemore01} store one
+column of this table as a bit vector and update it with a few word operations,
+so that a column of $N$ cells costs $N/w$ operations on $w$-bit words.
+Myers~\cite{myers99}, the starting point our instructor suggested, uses the
+same idea for edit distance and splits a long column into blocks of one word,
+passing a carry from block to block. Ukkonen~\cite{ukkonen85} showed that when
+the distance is small only a band of diagonals around the main one is needed,
+which brings the cost close to $O(N D)$.
+
+\textbf{Bit-parallel text processing on GPUs.} Cameron et al.~\cite{cameron14}
+run regular expressions as bitwise operations on long bit streams and resolve
+the carry between the words of an addition with a parallel prefix. Ge et
+al.~\cite{ge25} fuse all bit-stream operations of a block into one loop and
+skip blocks of zeros, which gives them up to $19.5\times$ over the best GPU
+regex engine. Both papers report kernel time without transfers. Our setting
+differs in three ways, since we need the full edit script and not only a count,
+our carry goes from lane to lane in time rather than through a prefix, and we
+time the whole diff including transfers and allocation.
+
+%==============================================================================
+\section{Parallel algorithm design}\label{sec:design}
+%==============================================================================
+
+A single \texttt{git diff} can cover several files at once, so a diff can be
+parallel at two levels, inside one file, where the algorithm decides how much
+work can run at the same time, and between the $K$ files, which are independent
+of each other. Git uses neither level and runs on one thread, one file after
+another.
+
+Table~\ref{tab:versions} lists the five versions we compare. Every version
+receives the lines of both files already hashed to integer ids (equal ids mean
+equal lines), as git's preparation step does, and then removes the common
+prefix and suffix and the lines that occur in one file only, inside the
+measured time, as git does.
+
+\begin{table}[H]
+\centering\small
+\setlength{\tabcolsep}{4pt}\begin{tabular}{@{}lllll@{}}
+\toprule
+Version & Algorithm & Inside one file & Between the $K$ files & Code \\
+\midrule
+git          & Myers & 1 thread & one after another & git's \texttt{xdiffi.c}, unmodified \\
+Myers CPU    & Myers & 1 thread & one CPU thread per file & same code, OpenMP \\
+Myers GPU    & Myers & 32 lanes share a round's diagonals & one warp per file & ours (CUDA) \\
+BP CPU       & bit-parallel & 64-bit words & one CPU thread per file & ours (C++, OpenMP) \\
+BP GPU       & bit-parallel & 32 lanes hold the words of a column & one warp per file & ours (CUDA) \\
+\bottomrule
+\end{tabular}
+\caption{The five versions. Myers CPU adds parallelism between files to git,
+Myers GPU moves it to the GPU, BP CPU changes the algorithm, and BP GPU does
+both.}
+\label{tab:versions}
+\end{table}
+
+\subsection{Myers on the GPU}
+
+Algorithm~\ref{alg:myers} is the core of Myers' search. In round $d$ the
+$d+1$ diagonals depend only on round $d-1$ and not on each other, so Myers GPU
+gives the diagonals of a round to the 32 lanes of a warp, each lane extends its
+diagonals and follows their snakes, and the warp synchronises before starting
+the next round. We keep git's linear-space recursion (\texttt{xdl\_split} in
+minimal mode), with each half solved by the same warp. Since one warp handles
+one file, a diff of $K$ files uses $K$ warps.
+
+\begin{algorithm}[H]
+\caption{Myers' search for the shortest edit script (one direction)}\label{alg:myers}
+\small
+\begin{algorithmic}[1]
+\State $V[1] \gets 0$ \Comment{$V[k]$ is the furthest $x$ reached on diagonal $k = x - y$}
+\For{$d = 0, 1, 2, \dots$}
+  \ForAll{$k \in \{-d, -d+2, \dots, d\}$} \textbf{in parallel over the 32 lanes}
+    \State $x \gets$ the furthest of $V[k-1]+1$ (delete) and $V[k+1]$ (insert); \ $y \gets x - k$
+    \While{$x < N$ \textbf{and} $y < M$ \textbf{and} $a_x = b_y$} \ $x, y \gets x+1, y+1$ \EndWhile \Comment{snake}
+    \State $V'[k] \gets x$; \textbf{if} $x \ge N$ and $y \ge M$ \textbf{then return} $d$
+  \EndFor
+  \State \texttt{\_\_syncwarp()}; \ $V \gets V'$
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+The work per file is $O((N+M)D)$, but the warp only helps when a round has many
+diagonals, that is when $D$ is large. A long snake is still walked by a single
+lane, and a GPU lane is much slower than a CPU core on such a serial loop.
+
+\subsection{Bit-parallel LCS}
+
+Cell $(i,j)$ of the LCS table holds the LCS of the first $i$ lines of file $a$
+and the first $j$ lines of file $b$, which is the cell up-left plus one when
+$a_i=b_j$ and otherwise the larger of the cells above and to the left. Down a
+column the value grows by 0 or 1 from one row to the next, so column $j$ can be
+stored as a bit vector $V$ whose bit $i$ is 0 exactly when the LCS grows at row
+$i$. Algorithm~\ref{alg:bp} computes all columns with four word operations per
+word, then walks back from the bottom right corner to recover the edit script.
+
+\begin{algorithm}[H]
+\caption{Bit-parallel LCS with traceback (one file pair)}\label{alg:bp}
+\small
+\begin{algorithmic}[1]
+\State $\mathrm{Eq}[x] \gets$ bit mask of the rows $i$ with $a_i = x$ \Comment{one mask per distinct line}
+\State $V \gets 1\dots1$
+\For{$j = 1 \dots M$} \Comment{columns one after another}
+  \State $U \gets V \mathbin{\&} \mathrm{Eq}[b_j]$; \ $V \gets (V + U) \mathbin{|} (V \mathbin{\&} \lnot\mathrm{Eq}[b_j])$ \Comment{$+$ carries from word to word}
+  \State store $V$ for column $j$ (band words only)
+\EndFor
+\State $\mathrm{LCS} \gets$ number of 0 bits of $V$; \ $D \gets N + M - 2\,\mathrm{LCS}$
+\State $(i,j) \gets (N,M)$
+\While{$i > 0$ \textbf{and} $j > 0$}
+  \If{$a_i = b_j$} keep the pair, $i \gets i-1$, $j \gets j-1$
+  \ElsIf{bit $i$ of the stored $V$ of column $j$ is 1} line $a_i$ is deleted, $i \gets i-1$
+  \Else\ line $b_j$ is inserted, $j \gets j-1$
+  \EndIf
+\EndWhile
+\end{algorithmic}
+\end{algorithm}
+
+The full table costs $O(NM/w)$, so like Ukkonen~\cite{ukkonen85} we only
+compute a band of words around the diagonal. On the CPU the band starts at 16
+rows on each side and doubles until the result proves that it was wide enough
+($\min(N,M)-\mathrm{LCS}$ fits in the band). The cost is then close to
+$O((N+M)D/w)$, which grows linearly with $D$ where Myers grows with $D^2$.
+
+\subsection{Bit-parallel LCS on the GPU}
+
+The hard part is the carry of the addition in line 4, because word $w$ of a
+column needs the carry out of word $w-1$ of the same column. BP GPU gives one
+warp to one file pair, with lane $l$ holding words $l, l+32, l+64, \dots$ of
+the band, and skews the columns so that word $w$ handles column $j$ at step
+$j+w$. The carry a word needs was then made one step earlier by the lane below,
+and a single warp shuffle passes it on (Algorithm~\ref{alg:gpu}), with no
+barrier and no shared memory in the loop. The Eq words are stored in the same
+skewed order, so that the 32 loads of one step are consecutive in memory.
+
+\begin{algorithm}[H]
+\caption{One warp computes the band DP of one file pair}\label{alg:gpu}
+\small
+\begin{algorithmic}[1]
+\State lane $l$ holds $R$ words $w = l, l+32, \dots$ of the window (band of $32R$ words)
+\For{step $t = 0 \dots M + 32R - 1$}
+  \ForAll{lanes $l$} \textbf{in parallel}
+    \State $c_{in} \gets$ \texttt{\_\_shfl\_up\_sync}($c_{out}$, 1) \Comment{carry from word $w-1$, made at step $t-1$}
+    \State $j \gets t - w$; \textbf{if} column $j$ exists and word $w$ is in its window
+    \State \quad $V_w \gets (V_w + (V_w \mathbin{\&} \mathrm{Eq}_{j,w}) + c_{in}) \mathbin{|} (V_w \mathbin{\&} \lnot\mathrm{Eq}_{j,w})$, keep $c_{out}$, store $V_w$
+  \EndFor
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+The band is $32R$ words with $R=1$ at first, and when the result shows that the
+band was too narrow for a pair, that pair runs again with $R=2,4,\dots,64$,
+together with all such pairs of the diff. The traceback also uses the warp,
+since a warp vote tests 32 diagonal steps at once and a run of 1 bits in one
+word removes several rows in one step. A diff runs as four kernels.
+\texttt{k\_reduce} uses one block per pair to trim the ends and drop the lines
+of one side with a hash table, then packs the kept lines with a block scan,
+\texttt{k\_eq} builds the Eq masks of the band, \texttt{k\_dp} runs
+Algorithm~\ref{alg:gpu} and \texttt{k\_trace} does the traceback. On the host
+the pairs are sorted by size and split into groups on 4 CUDA streams, so that
+the upload of one group overlaps the kernels of the previous one. Input and
+output buffers are pinned and all device memory comes from a single
+allocation.
+
+\subsection{Examples of strengths and limits}\label{sec:examples}
+
+\textbf{Long file, few changes} (12,800 lines, 1\,\% changed). With a small $D$
+Myers does little work and mostly walks long snakes, which one CPU core does
+very fast, so git is the fastest version here. On the GPU each snake is walked
+by a single slow lane and Myers GPU is about ten times slower. The bit-parallel
+versions sit in between, since they still pay for a band of words on every
+column even when almost nothing changed.
+
+\textbf{Many changes} (80\,\% changed). The $D^2$ term of Myers explodes,
+while the band of the bit-parallel version grows only linearly with $D$ and is
+divided by the word size, so bit-parallel wins by far on the CPU as on the GPU.
+
+\textbf{Many small files} ($K=100$ files of 100 lines). Each file is a few
+microseconds of work, so with one file per diff the fixed cost of the GPU
+(about $\ngpufloor$\,ms for allocation, launches and copies) is larger than the
+whole diff on the CPU. With 100 files the GPU runs 100 warps at once, while the
+CPU only has 32 cores.
+
+\textbf{Longest files with many changes.} This is the limit of BP GPU. The band
+becomes the whole table, and one warp of 32 slow lanes fills it alone while the
+rest of the GPU waits, so one CPU core is faster here whatever $K$.
+
+%==============================================================================
+\section{Evaluation}
+%==============================================================================
+
+\subsection{Methodology}
+
+\textbf{System.} All runs use one node of the course cluster (\texttt{a01})
+with 2 Intel Xeon Silver 4216 (32 cores, 64 hardware threads, 2.1\,GHz) and
+one NVIDIA TITAN RTX (Turing, 72 SMs, 24\,GB, released in 2018 like the CPU),
+with CUDA 13.0, driver 580.65.06 and gcc 13.3, and every job takes the whole
+node. Our GPU code is compiled with \texttt{nvcc -O3 -arch=sm\_75}, BP CPU with
+\texttt{g++ -O3 -march=native -fopenmp}, and git's \texttt{xdiffi.c} with
+\texttt{gcc -O2} as git builds it.
+
+\textbf{What is timed.} We time from the integer ids in memory to the edit
+script on the host, which for the GPU includes allocation, every transfer and
+every kernel. The start of the process and of the CUDA context (about 0.3\,s
+per process) is not counted, and an untimed warm-up runs first. Each number is
+the median of 5 rounds (3 rounds above 15\,s, 1 round above 60\,s), and the
+rounds of all versions are interleaved so that a disturbance hits all of them.
+
+\textbf{Correctness.} Before any timing, every version must give for every pair
+the same number of changed lines as \texttt{git diff --minimal}, on test inputs
+and on all timed inputs. Our versions also check that their edit script is
+valid, and \texttt{compute-sanitizer} memcheck reports no error.
+
+\textbf{Datasets.} The first set is a grid built from the old files of git's
+last 1,000 non-merge commits ($\nnfiles$ changed files). We cut their lines
+into files of exactly 100 to 25,600 lines (9 lengths, doubling), then rewrite
+each file with git's own hunks until 1, 2, 5, 10, 20, 40 or 80\,\% of its lines
+change. Each cell of the grid, one length with one share of changes, holds 200
+pairs (12,600 in all), and these 200 pairs are cut into $200/K$ diffs of $K$
+files for $K=1,2,5,10,20,50,100$. The groups are the same for every version,
+the diffs run one after another, and we report the time of one diff of $K$
+files. The second set is the $\nncommits$ real commits with changed files, each
+commit being one diff. Half of them change one file, 90\,\% at most $\nninety$,
+and the largest $\nmaxk$. The third set is three release diffs of git
+(v2.45$\to$2.46, 2.46$\to$2.47 and 2.47$\to$2.48, with 863, 760 and 1,444
+changed files), each one diff. The grid isolates the effect of each dimension,
+while the real sets show where everyday work falls.
+
+\subsection{Results}
+
+\textbf{One file at a time} (Figure~\ref{fig:curves}). Both GPU versions start
+on a floor of about $\ngpufloor$\,ms, their fixed cost, which is far above the
+CPU on small files. git grows quickly with the share of changes, as its $D^2$
+term predicts, while BP CPU depends mostly on the length and little on the
+changes. BP GPU gets below BP CPU on long files once a few percent of the lines
+change.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_curves.pdf}
+\caption{Time to diff one file ($K=1$) against the share of changed lines (left,
+files of 12,800 lines) and against the file length (right, 10\,\% changed).
+Dashed lines are CPU versions and solid lines GPU versions.}
+\label{fig:curves}
+\end{figure}
+
+\textbf{Algorithm} (Figure~\ref{fig:maps}a). On the CPU with one file per diff,
+bit-parallel beats Myers in $\nbpwinsCPUone$ of the 63 cells. Myers keeps the
+files of 3,200 lines and more with up to 5\,\% changed, where $D^2$ is small,
+and the gain of bit-parallel grows with the share of changes until it reaches
+two orders of magnitude on the longest files with 80\,\% changed.
+
+\textbf{GPU against CPU} (Figure~\ref{fig:maps}b,c). With one file per diff the
+GPU has a single warp. BP GPU then beats BP CPU in $\ngpuwinsBPone$ cells, the
+long files with a few to a few tens of percent changed, while Myers GPU never
+beats Myers CPU, since a warp that walks snakes one lane at a time is slower
+than a CPU core. Small files stay red because of the fixed cost. As $K$ grows
+the GPU runs more warps at once and wins more cells, until with 100 files BP
+GPU wins $\ngpuwinsBPhundred$ cells and Myers GPU $\ngpuwinsMhundred$. For
+bit-parallel the jump comes between $K=20$ (32 cells) and $K=50$ (60 cells),
+when the CPU runs out of its 32 cores. Two zones still resist the GPU at
+$K=100$, the files of 6,400 lines and more for Myers, where each warp stays
+slower than a core whatever the changes, and the longest files with many
+changes for bit-parallel, where one warp fills the whole table.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_maps.pdf}
+\caption{Speed-up maps, the time of the first version divided by the time of
+the second (green when the second is faster). (a) the algorithm on the CPU,
+(b, c) the GPU for bit-parallel with 1 and 100 files per diff.}
+\label{fig:maps}
+\end{figure}
+
+\textbf{Best version and gain over git} (Figure~\ref{fig:best}). With one file
+per diff, BP CPU is the fastest in $\nbestonebpcpu$ cells, BP GPU in
+$\nbestonebpgpu$ and git in $\nbestonegit$, and the fastest version is
+$\ngainmedone\times$ faster than git on the median cell. With 20 files BP GPU
+takes $\nbesttwentybpgpu$ cells (median gain $\ngainmedtwenty\times$), and with
+100 files $\nbesthundredbpgpu$ cells (median gain $\ngainmedhundred\times$).
+With one file per diff git stays the fastest on files of 3,200 lines and more
+with 1 or 2\,\% changed (and 5\,\% at 3,200 lines), where Myers has almost nothing to do, but as $K$ grows
+the other versions run the files in parallel and git keeps only
+$\nbesttwentygit$ cells with 20 files and none with 100.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_best.pdf}
+\caption{Fastest of the five versions for one diff of $K$ files. The number is
+its speed-up over git.}
+\label{fig:best}
+\end{figure}
+
+\textbf{Real commits and release diffs} (Figure~\ref{fig:real}). Real commits
+are small, with mostly short files, a few percent of lines changed and one to a
+few files per commit. The whole sample takes $\nrealgit$\,ms with git and
+$\nrealbpcpuone$\,ms with BP CPU on one thread, and every version that starts a
+thread per file or uses the GPU is slower than git here, because a commit is
+only a fraction of a millisecond of work. A release diff is the opposite case,
+with hundreds of files in one diff, and there BP GPU takes $\nrelbpgpu$\,ms,
+which is $\nrelgitmin$ to $\nrelgitmax\times$ faster than git and $\nrelcpumin$
+to $\nrelcpumax\times$ faster than the best CPU version.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_real.pdf}
+\caption{(a) git's last 1,000 commits, each commit one diff, all commits one
+after another. (b) Release diffs of git, each one diff of all changed files
+(log scale).}
+\label{fig:real}
+\end{figure}
+
+\subsection{Discussion and limits}
+
+The gain of the GPU comes from parallelism between files more than from
+parallelism inside one file, since inside one file the 32 lanes of a warp help
+bit-parallel on long files but hurt Myers, whose snakes are serial. The
+algorithm brings the largest gains where many lines change. For everyday
+commits the right choice is therefore the CPU with the better algorithm on one
+thread, and the GPU pays off for long files with a moderate share of changes
+and for diffs of many files.
+
+These results have limits. They come from one machine, a 2018 GPU against 32
+CPU cores of the same generation, and other chips would move the borders. The
+start of the GPU (about 0.3\,s per process) is not counted, which favours the
+GPU for a single command but matches a diff service that stays running. With
+large $K$ a cell holds only $200/K$ diffs, so these points are noisier, and BP
+CPU on one thread was only measured on the real sets, not on the grid.
+
+%==============================================================================
+\section{Contributions and use of AI}
+%==============================================================================
+
+\textbf{Nils Fischer} (November 9 to 18) built the first prototypes. He ported
+git's \texttt{xdiffi.c} to Bend with proved laws and differential fuzz tests,
+wrote a Myers search on the GPU in Mojo (first on an Apple M3, then on the
+TITAN RTX) and a GPU histogram diff, and finally a GPU bit-parallel LCS in Mojo
+that computed the LCS length. This last prototype introduced the reductions,
+the band with a proof that it is wide enough, the skewed warp DP of
+Algorithm~\ref{alg:gpu}, the single device arena and the oracle of minimal
+counts. This work was also done with AI coding agents.
+
+\textbf{Rapha\"el Mouchonnet} (December 1 to 7) worked with Claude Code
+(Anthropic) as a coding agent. The AI wrote the CUDA version with the
+traceback, Myers GPU, BP CPU, the benchmark and checking scripts and the
+dataset generators, ran the campaigns on the course server, produced the
+figures and the slide generator, and drafted this report. Rapha\"el directed
+the work and reviewed every result and every slide, and his critiques changed
+the project at the following points.
+\begin{itemize}
+\item He moved the prototype to CUDA, as the course and the proposal ask, and
+put the bit-parallel algorithm at the centre, as the instructor's feedback
+suggested.
+\item He questioned whether the earlier results were still valid, so that every
+version was measured again on the same node with the same rules.
+\item He kept git unmodified as the baseline, since the goal is to improve
+\texttt{git diff}, and asked to separate the algorithm from the GPU, which gave
+the five versions of Table~\ref{tab:versions}.
+\item He replaced a few real corpora with a controlled grid of file length and
+share of changes built from real hunks, and kept real commits and release
+diffs to see where real work falls.
+\item He noticed that the 200 pairs of a cell, which are only samples, had been
+diffed all at once, which mixed parallelism between files with parallelism
+inside a file. This gave the $K$ axis, with git on one thread and one file
+after another, as git runs.
+\item He asked for analyses as trends with a cause taken from the mechanism,
+and for explanations he could check himself, such as the costs of both
+algorithms or why one warp fills a whole table slowly.
+\end{itemize}
+Every number in this report comes from the measurements described above, and
+no number was adjusted by hand.
+
+\begin{thebibliography}{9}\small
+\bibitem{myers86} E.~W. Myers. An O(ND) difference algorithm and its variations. \emph{Algorithmica} 1:251--266, 1986.
+\bibitem{xdiff} The Git project. xdiff library, \url{https://github.com/git/git/tree/master/xdiff}.
+\bibitem{allison86} L.~Allison and T.~I. Dix. A bit-string longest-common-subsequence algorithm. \emph{Information Processing Letters} 23(6):305--310, 1986.
+\bibitem{crochemore01} M.~Crochemore, C.~S. Iliopoulos, Y.~J. Pinzon and J.~F. Reid. A fast and practical bit-vector algorithm for the longest common subsequence problem. \emph{Information Processing Letters} 80(6):279--285, 2001.
+\bibitem{myers99} G.~Myers. A fast bit-vector algorithm for approximate string matching based on dynamic programming. \emph{Journal of the ACM} 46(3):395--415, 1999.
+\bibitem{ukkonen85} E.~Ukkonen. Algorithms for approximate string matching. \emph{Information and Control} 64(1--3):100--118, 1985.
+\bibitem{cameron14} R.~D. Cameron, T.~C. Shermer, A.~Shriraman, K.~S. Herdy, D.~Lin, B.~R. Hull and M.~Lin. Bitwise data parallelism in regular expression matching. In \emph{PACT}, 2014.
+\bibitem{ge25} T.~Ge, X.~Chu and H.~Liu. Interleaved bitstream execution for multi-pattern regex matching on GPUs. In \emph{MICRO}, 2025. \url{https://doi.org/10.1145/3725843.3756052}.
+\end{thebibliography}
+
+\appendix
+\section{Source code, inputs and how to run}
+
+\textbf{Code.} The code is at \url{https://github.com/Nils-Fischer/gpu-diff},
+branch \texttt{Raphael}. The CUDA work is in \texttt{cuda/}, with
+\texttt{gpudiff.cu} (BP GPU, and Myers GPU with \texttt{--myers}),
+\texttt{core.h} (code shared by GPU and CPU, such as the band, the Eq masks,
+the warp DP, the traceback and the warp Myers), \texttt{host.h} (input, memory
+layout, checker), \texttt{bpcpu.cpp} (BP CPU) and \texttt{scripts/}
+(generators, benchmark jobs, tables). git and Myers CPU are
+\texttt{gpu/core.c}, which includes git's unmodified \texttt{xdiffi.c} from
+\texttt{fuzz/vendor/}. The figures of this report are made by
+\texttt{report/figs.py} from \texttt{cuda/results/}.
+
+\textbf{Build.} From \texttt{cuda/}, on a node with CUDA, run
+\begin{verbatim}
+make        # build/gpudiff, build/bpcpu, build/oracle (sm_75)
+gcc -std=c11 -O2 -fopenmp -I ../fuzz ../gpu/core.c -o build/xdiff
+\end{verbatim}
+
+\textbf{Inputs.} A \texttt{.cases} file lists file pairs as line ids. It gives
+the number of pairs, then for each pair a header line and both files (number of
+lines, then one id and one indent per line). \texttt{bench/corpus.py git-log
+git.git 1000 OUT} extracts the changed files of git's last 1,000 commits,
+\texttt{bench/prepare.py cases OUT 1 real.cases} turns them into ids, and
+\texttt{cuda/scripts/gen\_ladder.py real.cases ladder 200 1 100,\dots,25600
+1,2,5,10,20,40,80} builds the grid.
+
+\textbf{Run.} \texttt{GD\_GROUP=K} sets the number of files per diff (or
+\texttt{GD\_SIZES=FILE} with one diff size per line), and each tool prints its
+time on stderr.
+\begin{verbatim}
+GD_GROUP=20 build/gpudiff --check ladder/L12800-t10.cases   # BP GPU, checks every script
+GD_GROUP=20 build/gpudiff --myers ladder/L12800-t10.cases   # Myers GPU
+GD_GROUP=20 build/bpcpu ladder/L12800-t10.cases             # BP CPU
+OMP_NUM_THREADS=1 build/xdiff ladder/L12800-t10.cases       # git
+build/oracle ladder/L12800-t10.cases > ref.txt              # git --minimal counts
+\end{verbatim}
+On the course cluster, one measurement job is submitted with
+\begin{verbatim}
+ONLY="ladder/L00100-*.cases" sbatch scripts/kgrid.sbatch
+\end{verbatim}
+and \texttt{scripts/kgrid.sh} first checks the correctness of all versions,
+then times them.
+
+\end{document}
