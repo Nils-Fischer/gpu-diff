@@ -1,7 +1,7 @@
 \documentclass[10pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[margin=1.9cm]{geometry}
+\usepackage[margin=1.8cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
@@ -15,6 +15,10 @@
 \setlist{nosep,leftmargin=*}
 \algrenewcommand\alglinenumber[1]{\footnotesize #1}
 \setlength{\parskip}{3pt}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\captionsetup{skip=3pt}
 \setlength{\parindent}{0pt}
 \setlength{\emergencystretch}{2em}
 \input{numbers}
@@ -98,8 +102,12 @@ equal lines), as git's preparation step does, and then removes the common
 prefix and suffix and the lines that occur in one file only, inside the
 measured time, as git does. The algorithms below are simplified pseudo-code of
 our implementation, whose real code is listed in the appendix. For each design
-we give its cost and then the strengths and limits that our measurements
-(Section~\ref{sec:eval}) confirm.
+we give its cost, then a short example, then the strengths and limits that our
+measurements (Section~\ref{sec:eval}) confirm. The measurements are given per
+cell of a grid, where a cell is one file length (100 to 25,600 lines) with one
+share of changed lines (1 to 80\,\%), 63 cells in all. The example is the one
+of Myers' paper~\cite{myers86}, $a = \mathtt{ABCABBA}$ and
+$b = \mathtt{CBABAC}$, where each letter stands for a line.
 
 \begin{table}[H]
 \centering\small
@@ -167,8 +175,12 @@ each half solved by the same warp, and one warp handles one file, so that a
 diff of $K$ files uses $K$ warps. The work is the same as on the CPU, but it is
 divided by 32 only when a round has many diagonals, that is when $D$ is large,
 and each snake is still walked one line at a time by a single lane, which is
-much slower than a CPU core. The measurements show that this second effect
-wins. With up to 5 files per diff Myers GPU is slower than Myers CPU in every
+much slower than a CPU core. On the example the rounds have 1 to 6
+diagonals, so at most 6 of the 32 lanes work, and a short diff leaves most of
+the warp idle. In an earlier version we also kept the diagonals of small
+subproblems in shared memory, which was 1 to 11\,\% slower because the global
+arrays are already coalesced and cached. The measurements show that the slow
+snakes weigh more than the split rounds. With up to 5 files per diff Myers GPU is slower than Myers CPU in every
 cell, and with one file it is 2 to 14 times slower. It only pays off when a
 diff holds many files, since the GPU then runs one warp per file while the CPU
 runs out of cores, but even with 100 files it stays slower on the longest
@@ -214,11 +226,18 @@ of rows around the diagonal, which starts at 16 rows on each side and doubles
 until the result proves that it was wide enough ($\min(N,M)-\mathrm{LCS}$ fits
 in the band). The cost is then about $O((N+M)D/w)$, which grows linearly with
 $D$ where Myers grows with $D^2$. This matches what we measure. With one file
-per diff BP CPU beats Myers in 51 of the 63 cells, and its gain grows with the
+per diff BP CPU beats Myers in \nbpwinsCPUone{} of the 63 cells, and its gain grows with the
 share of changes. Its limit is the long files with very few changes, where
 Myers has almost nothing to do while BP CPU still pays for a band of at least
 16 rows on every column, so Myers keeps the files of 3,200 lines and more with
 up to 5\,\% changed.
+
+On the example, the six columns of $b$ give, with row 1 first,
+$V = \mathtt{1101111}, \mathtt{1011011}, \mathtt{0110110}, \mathtt{0011011},
+\mathtt{0010110}, \mathtt{0001110}$. The last one has four 0 bits, so
+$\mathrm{LCS} = 4$ and $D = 7 + 6 - 8 = 5$, as Myers finds, and the traceback
+gives the script \texttt{+C -{}A =B -{}C =A -{}B =B =A +C}
+(\texttt{-} deleted, \texttt{+} inserted, \texttt{=} kept), with one word update per column.
 
 \subsection{Bit-parallel LCS on the GPU (BP GPU)}
 
@@ -230,7 +249,10 @@ so that word $w$ handles column $j$ at step $j+w$. The carry a word needs was
 then made one step earlier by the lane below, and a single warp shuffle passes
 it on (Algorithm~\ref{alg:gpu}), with no barrier and no shared memory in the
 loop. The Eq words are stored in the same skewed order, so that the 32 loads of
-one step are consecutive in memory.
+one step are consecutive in memory. In an earlier version without this
+order, Nsight Compute showed \texttt{k\_dp} waiting on scattered loads, and the
+skewed order made it 2.6 to 6.3 times faster on our inputs of that time. The main
+stall left is the shuffle of the carry.
 
 \begin{algorithm}[H]
 \caption{One warp computes the band DP of one file pair}\label{alg:gpu}
@@ -270,6 +292,14 @@ the fixed cost is shared and BP GPU wins almost everywhere. Its limit is the
 longest files with many changes, where the band becomes the whole table and
 one warp of slow lanes fills it while the CPU core does the same work faster.
 
+One warp per file follows from the carry. Inside a warp the carry moves by a
+register shuffle with no barrier, while a column spread over several warps would
+need shared memory and a block barrier at each of the $M+32R$ steps. We did not
+build this block-per-file version, which could help the long files with one
+file per diff. In that case the diff uses one warp of the 2,304 that the 72 SMs
+can hold at once, and on the example a single lane even works alone, since the
+7 rows fit in one 32-bit word. Only many files per diff fill the GPU.
+
 %==============================================================================
 \section{Evaluation}\label{sec:eval}
 %==============================================================================
@@ -290,6 +320,10 @@ every kernel. The start of the process and of the CUDA context (about 0.3\,s
 per process) is not counted, and an untimed warm-up runs first. Each number is
 the median of 5 rounds (3 rounds above 15\,s, 1 round above 60\,s), and the
 rounds of all versions are interleaved so that a disturbance hits all of them.
+git and Myers CPU are the exception. We found that our git baseline did not
+time git's own trimming of common and unique lines while our versions timed theirs, so after
+fixing it we measured these two versions again, on the same node but in
+separate jobs.
 
 \textbf{Correctness.} Before any timing, every version must give for every pair
 the same number of changed lines as \texttt{git diff -{}-minimal}, on test inputs
@@ -419,7 +453,11 @@ diff.}
 releases is the opposite case, with hundreds of files in one diff. BP GPU takes
 about 5\,ms where git takes 26 to 45\,ms, which makes it $\nrelgitmin$ to
 $\nrelgitmax\times$ faster than git and $\nrelcpumin$ to $\nrelcpumax\times$
-faster than the best CPU version.
+faster than the best CPU version. Myers CPU is even slower than git there,
+and BP CPU barely faster than on one thread, because half to three quarters of
+the changed files have at most 800 lines and at most 5\,\% changed, the zone where Figure~\ref{fig:gain}
+shows that handing a file to a thread costs more than it saves. BP GPU pays its
+fixed cost once for the whole diff.
 
 \begin{figure}[H]
 \centering
@@ -459,7 +497,9 @@ changes are spread inside real files. We compare against
 stop the search early on files with many changes, so the gain of bit-parallel
 on such files is smaller against git's default mode. git's time also includes
 the sliding of change blocks to nicer positions (\texttt{xdl\_change\_compact}),
-which our versions do not do. With large $K$ a cell holds only $200/K$ diffs, so
+which our versions do not do. We also leave out reading the files and hashing
+their lines, which a real \texttt{git diff} does first, so the gain on a whole
+command is smaller than the gain we measure. With large $K$ a cell holds only $200/K$ diffs, so
 these points are noisier, and BP CPU on one thread was only measured on the
 real sets, not on the grid.
 
@@ -487,17 +527,22 @@ each other, with one version for each improvement to check
 the dataset so that the results follow these three dimensions. He also chose
 what to measure and how to show it, such as the ratio between GPU and CPU or
 between the two algorithms, drew the conclusions and checked them against
-git's real commits. He made the slides and wrote this report.
+git's real commits. He made the slides and wrote this report with the agent, as described below.
 
-\textbf{Use of AI in this report.} The plan of the report, the critical
-choices and the parts that needed judgement were written by us. The precise
+\textbf{Use of AI.} We used an AI coding agent (Claude Code) for the code,
+the experiments, the slides and the report, always under our direction and with
+our review. The code, the tests and the benchmark scripts were written by AI
+agents. For the experiments the agent wrote the measurement jobs, ran them on
+the course cluster and wrote the script that turns the measurements into the
+figures and numbers of this report. The slides were made by a generator script
+written by the agent, and we reviewed each slide. In the report, the plan, the
+critical choices and the parts that needed judgement were written by us. The precise
 descriptions of the algorithms, of the code and of the existing work, which
 come from the code and its notes, were drafted with the AI agent and then
 reviewed by us. The references are the three papers given by the instructor,
 Myers' algorithm and git's own code, plus the bit-parallel LCS and band papers
 that describe the method we use, whose details we checked against their
-published versions. The code was written by AI agents under our direction,
-and every number in this report comes from the measurements described above,
+published versions. Every number in this report comes from the measurements described above,
 with no number adjusted by hand.
 
 \begin{thebibliography}{9}\small
