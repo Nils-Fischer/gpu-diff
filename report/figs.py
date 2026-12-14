@@ -81,23 +81,26 @@ def heatrow(fname, panels, h=2.7):
 
 
 heatrow('fig_algo.pdf', [
-    ('(a) CPU: Myers CPU / BP CPU, $K$=1', lambda L, p: tm(L, p, 'myers-cpu', 1) / tm(L, p, 'bp-cpu', 1)),
-    ('(b) GPU: Myers GPU / BP GPU, $K$=1', lambda L, p: tm(L, p, 'myers-gpu', 1) / tm(L, p, 'bp-gpu', 1))])
+    ('(a) CPU, $K$=1', lambda L, p: tm(L, p, 'myers-cpu', 1) / tm(L, p, 'bp-cpu', 1)),
+    ('(b) CPU, $K$=100', lambda L, p: tm(L, p, 'myers-cpu', 100) / tm(L, p, 'bp-cpu', 100)),
+    ('(c) GPU, $K$=1', lambda L, p: tm(L, p, 'myers-gpu', 1) / tm(L, p, 'bp-gpu', 1)),
+    ('(d) GPU, $K$=100', lambda L, p: tm(L, p, 'myers-gpu', 100) / tm(L, p, 'bp-gpu', 100))], h=2.15)
 # ---- Fig gpu: CPU / GPU for the same algorithm, K=1 and K=100
 heatrow('fig_gpu.pdf', [
     ('(a) Myers, $K$=1', lambda L, p: tm(L, p, 'myers-cpu', 1) / tm(L, p, 'myers-gpu', 1)),
     ('(b) Myers, $K$=100', lambda L, p: tm(L, p, 'myers-cpu', 100) / tm(L, p, 'myers-gpu', 100)),
     ('(c) BP, $K$=1', lambda L, p: tm(L, p, 'bp-cpu', 1) / tm(L, p, 'bp-gpu', 1)),
-    ('(d) BP, $K$=100', lambda L, p: tm(L, p, 'bp-cpu', 100) / tm(L, p, 'bp-gpu', 100))], h=2.5)
+    ('(d) BP, $K$=100', lambda L, p: tm(L, p, 'bp-cpu', 100) / tm(L, p, 'bp-gpu', 100))], h=2.15)
 
 # ---- Fig 3: fastest version at K = 1, 20, 100, with its gain over git
-fig, ax = plt.subplots(1, 3, figsize=(7.0, 2.7), sharey=True)
+fig, ax = plt.subplots(1, 3, figsize=(7.0, 2.45), sharey=True)
 for a, K in zip(ax, (1, 20, 100)):
     vs = [v for v in VERS if not (K == 1 and v == 'myers-cpu')]
     for i, L in enumerate(LENS):
         for j, p in enumerate(PCTS):
-            best = min(vs, key=lambda v: tm(L, p, v, K))
-            g = tm(L, p, 'git', K) / tm(L, p, best, K)
+            o = sorted(vs, key=lambda v: tm(L, p, v, K))
+            best = o[0]
+            g = tm(L, p, o[1], K) / tm(L, p, best, K)
             a.add_patch(plt.Rectangle((j - .5, i - .5), 1, 1, color=HUE[best], alpha=0.85, lw=0))
             a.text(j, i, f'{g:.1f}' if g < 9.95 else f'{g:.0f}', ha='center', va='center', fontsize=6, color='white')
     a.set_xlim(-.5, len(PCTS) - .5); a.set_ylim(-.5, len(LENS) - .5)
@@ -108,6 +111,13 @@ h = [plt.Rectangle((0, 0), 1, 1, color=HUE[v]) for v in VERS]
 fig.legend(h, [NAME[v] for v in VERS], loc='lower center', ncol=5, frameon=False, bbox_to_anchor=(0.5, -0.02))
 fig.tight_layout(rect=(0, 0.07, 1, 1))
 fig.savefig('fig_best.pdf')
+
+# ---- Fig gain: speed-up over git of Myers CPU (files in parallel) and of the fastest version
+heatrow('fig_gain.pdf', [
+    ('(a) Myers CPU, $K$=20', lambda L, p: tm(L, p, 'git', 20) / tm(L, p, 'myers-cpu', 20)),
+    ('(b) Myers CPU, $K$=100', lambda L, p: tm(L, p, 'git', 100) / tm(L, p, 'myers-cpu', 100)),
+    ('(c) fastest, $K$=1', lambda L, p: tm(L, p, 'git', 1) / min(tm(L, p, v, 1) for v in VERS)),
+    ('(d) fastest, $K$=100', lambda L, p: tm(L, p, 'git', 100) / min(tm(L, p, v, 100) for v in VERS))], h=2.15)
 
 # ---- real commits and release diffs
 def rows(dirs, pred):
@@ -141,12 +151,15 @@ cells = {}
 for r in csv.DictReader(open('../cuda/results/real_cells_k.tsv'), delimiter='\t'):
     cells[(int(r['L']), min(PCTS, key=lambda q: abs(q - float(r['pct']))))] = int(r['pairs'])
 ntot = sum(cells.values())
-fig, ax = plt.subplots(1, 2, figsize=(7.0, 2.6), gridspec_kw={'width_ratios': [1, 1.25]})
+fig, ax = plt.subplots(1, 2, figsize=(7.0, 2.3), gridspec_kw={'width_ratios': [1, 1.25]})
 M = [[100 * cells.get((L, p), 0) / ntot for p in PCTS] for L in LENS]
-ax[0].imshow(M, cmap='Blues', origin='lower', aspect='auto', vmin=0, vmax=20)
+import numpy as np
+Mz = np.ma.masked_where(np.array(M) == 0, np.array(M))
+cm = plt.get_cmap('Blues').copy(); cm.set_bad('#f4f5f8')
+ax[0].imshow(Mz, cmap=cm, norm=LogNorm(vmin=0.05, vmax=25), origin='lower', aspect='auto')
 for i, row in enumerate(M):
     for j, v in enumerate(row):
-        ax[0].text(j, i, '0' if v == 0 else '<1' if v < 0.5 else f'{v:.0f}', ha='center', va='center', fontsize=5.5, color='white' if v > 10 else 'black')
+        ax[0].text(j, i, '0' if v == 0 else '<1' if v < 0.5 else f'{v:.0f}', ha='center', va='center', fontsize=5.5, color='white' if v > 4 else 'black')
 ax[0].set_xticks(range(len(PCTS)), [str(p) for p in PCTS]); ax[0].set_yticks(range(len(LENS)), [f'{L:,}' for L in LENS])
 ax[0].set_xlabel('Lines changed (%)'); ax[0].set_ylabel('Lines per file')
 ax[0].set_title(f'(a) Where the {ntot:,} real files fall (%)')
@@ -216,6 +229,11 @@ N['algocpumin'], N['algocpumax'], N['algogpumin'], N['algogpumax'] = min(aw), ma
 mw = [sum(tm(L, p, 'myers-cpu', K) > tm(L, p, 'myers-gpu', K) for L in LENS for p in PCTS) for K in KS]
 N['gpuwinsMtwenty'] = mw[KS.index(20)]
 N['gpuwinsMfive'] = mw[KS.index(5)]
+for K, nm in ((20, 'twenty'), (100, 'hundred')):
+    gm = [tm(L, p, 'git', K) / tm(L, p, 'myers-cpu', K) for L in LENS for p in PCTS]
+    N[f'mcpugainmed{nm}'] = f'{statistics.median(gm):.1f}'
+    N[f'mcpugainmax{nm}'] = f'{max(gm):.0f}'
+    N[f'mcpulose{nm}'] = sum(g < 1 for g in gm)
 with open('numbers.tex', 'w') as f:
     f.write(f'% generated by figs.py ({"final: git re-measured" if FINAL else "PROVISIONAL: old git numbers"})\n')
     for k, v in N.items():

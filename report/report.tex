@@ -1,7 +1,7 @@
 \documentclass[10pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[margin=2.1cm]{geometry}
+\usepackage[margin=1.9cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
@@ -14,7 +14,7 @@
 \usepackage{xcolor}
 \setlist{nosep,leftmargin=*}
 \algrenewcommand\alglinenumber[1]{\footnotesize #1}
-\setlength{\parskip}{4pt}
+\setlength{\parskip}{3pt}
 \setlength{\parindent}{0pt}
 \setlength{\emergencystretch}{2em}
 \input{numbers}
@@ -157,7 +157,7 @@ more with 1 or 2\,\% changed, where $D^2$ is tiny, but on the longest files
 with 80\,\% changed it is more than a hundred times slower than the
 bit-parallel version, because the $D^2$ term explodes. Myers CPU only adds one
 CPU thread per file, so with one file per diff it is git, and it only helps
-when a diff holds many files.
+when a diff holds many files that are long enough to be worth a thread.
 
 \subsection{Myers on the GPU}
 
@@ -317,17 +317,19 @@ while the real sets show where everyday work falls.
 \textbf{Which algorithm is faster?} (Figure~\ref{fig:algo}). Bit-parallel beats
 Myers in most cells on both devices, in $\nalgocpumin$ to $\nalgocpumax$ of the
 63 cells on the CPU and in $\nalgogpumin$ to $\nalgogpumax$ on the GPU,
-whatever $K$, so $K$ barely changes this comparison. Myers keeps the long files
-with few changes on the CPU, where $D^2$ is tiny, and on the GPU it only ties
-on files of a few hundred lines with few changes. On long files with many
-changes bit-parallel wins by one to two orders of magnitude, since Myers' $D^2$ term
-explodes while the band grows only linearly with $D$.
+whatever $K$. On the CPU Myers keeps the long files with few changes, where
+$D^2$ is tiny, and this zone shrinks from the files of 3,200 lines and more
+with up to 5\,\% changed at $K=1$ to the files of 12,800 lines and more with
+1 or 2\,\% changed at $K=100$. On the GPU Myers only ties or wins on files of
+100 to 400 lines with few changes. On long files with many changes
+bit-parallel wins by one to two orders of magnitude on both devices, since
+Myers' $D^2$ term explodes while the band grows only linearly with $D$.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{fig_algo.pdf}
-\caption{Time of Myers divided by time of bit-parallel on the same device, one
-file per diff (green when bit-parallel is faster).}
+\caption{Time of Myers divided by time of bit-parallel on the same device, with
+1 and 100 files per diff (green when bit-parallel is faster).}
 \label{fig:algo}
 \end{figure}
 
@@ -352,24 +354,43 @@ with 1 and 100 files per diff (green when the GPU is faster).}
 \label{fig:gpu}
 \end{figure}
 
-\textbf{Which version should we use, and how much faster than git is it?}
-(Figure~\ref{fig:best}). With one file per diff, BP CPU is the fastest in
-$\nbestonebpcpu$ cells, BP GPU in $\nbestonebpgpu$ and git in $\nbestonegit$,
-and the fastest version is $\ngainmedone\times$ faster than git on the median
-cell. git stays the fastest on files of 3,200 lines and more with 1 or 2\,\%
-changed (and 5\,\% at 3,200 lines), where Myers has almost nothing to do. As
-$K$ grows the other versions run the files in parallel while git still runs
-them one after another, so git keeps only $\nbesttwentygit$ cells with 20 files
-and none with 100. BP GPU then takes $\nbesttwentybpgpu$ cells with 20 files
-(median gain $\ngainmedtwenty\times$) and $\nbesthundredbpgpu$ with 100 files
-(median gain $\ngainmedhundred\times$).
+\textbf{Which version should we use?} (Figure~\ref{fig:best}). With one file
+per diff, BP CPU is the fastest in $\nbestonebpcpu$ cells, BP GPU in
+$\nbestonebpgpu$ (the long files with a moderate share of changes) and git in
+$\nbestonegit$ (the files of 3,200 lines and more with 1 or 2\,\% changed).
+With 20 files the CPU and the GPU are close, BP GPU takes $\nbesttwentybpgpu$
+cells and BP CPU $\nbesttwentybpcpu$, often with a lead of less than 20\,\%.
+With 100 files BP GPU is the fastest in $\nbesthundredbpgpu$ cells, usually by
+two times or more, and git never wins, since it still runs the files one after
+another.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{fig_best.pdf}
 \caption{Fastest of the five versions for one diff of $K$ files. The number is
-its speed-up over git.}
+its lead over the second fastest.}
 \label{fig:best}
+\end{figure}
+
+\textbf{How much faster than git?} (Figure~\ref{fig:gain}). Running the files
+in parallel is already a large gain without changing anything else. Myers CPU,
+which is git's own code with one CPU thread per file, is
+$\nmcpugainmedhundred\times$ faster than git on the median cell with 100 files
+and up to $\nmcpugainmaxhundred\times$ on long files with many changes. It is
+slower than git on short files with few changes ($\nmcpulosehundred$ cells),
+where a file takes a few hundredths of a millisecond and handing it to a thread
+costs more. The fastest version is $\ngainmedone\times$ faster than git on the
+median cell with one file per diff and $\ngainmedhundred\times$ with 100 files,
+and on the longest files with many changes the gain reaches two to three orders
+of magnitude, where the algorithm and the parallelism add up.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_gain.pdf}
+\caption{Speed-up over git of Myers CPU (git's code with one thread per file)
+and of the fastest version, for one diff of $K$ files (green when faster than
+git). With one file per diff Myers CPU is git itself.}
+\label{fig:gain}
 \end{figure}
 
 \textbf{And on real commits?} (Figure~\ref{fig:real}). Real commits fall in a
@@ -385,7 +406,7 @@ than git, because a commit is only a fraction of a millisecond of work.
 \centering
 \includegraphics[width=\linewidth]{fig_real.pdf}
 \caption{git's last 1,000 commits. (a) Share of their changed files in each
-cell of the grid. (b) Time of all commits one after another, each commit one
+cell of the grid (log colour scale, grey when empty). (b) Time of all commits one after another, each commit one
 diff.}
 \label{fig:real}
 \end{figure}
@@ -437,44 +458,38 @@ real sets, not on the grid.
 \section{Contributions and use of AI}
 %==============================================================================
 
-\textbf{Nils Fischer} (November 9 to 18) built the first prototypes. He ported
-git's \texttt{xdiffi.c} to Bend with proved laws and differential fuzz tests,
-wrote a Myers search on the GPU in Mojo (first on an Apple M3, then on the
-TITAN RTX) and a GPU histogram diff, and finally a GPU bit-parallel LCS in Mojo
-that computed the LCS length. This last prototype introduced the reductions,
-the band with a proof that it is wide enough, the skewed warp DP of
-Algorithm~\ref{alg:gpu}, the single device arena and the oracle of minimal
-counts. This work was also done with AI coding agents.
+\textbf{Nils Fischer} found the topic and wrote the project proposal. He
+researched diff algorithms and came up with the first ideas of parallelism,
+inside one file or across several files, in the algorithm itself or on the GPU.
+He was at the origin of every parallelisation and algorithmic improvement we
+tried, building on the existing work, on his own research and on the help of
+AI. With an AI coding agent he then built the first environment and the first
+versions, in several programming languages (Bend and Mojo), which gave the base
+code of the project. After the proposal he applied the bit-parallel algorithm
+the instructor suggested, with the same method.
 
-\textbf{Rapha\"el Mouchonnet} (December 1 to 7) worked with Claude Code
-(Anthropic) as a coding agent. The AI wrote the CUDA version with the
-traceback, Myers GPU, BP CPU, the benchmark and checking scripts and the
-dataset generators, ran the campaigns on the course server, produced the
-figures and the slide generator, and drafted this report. Rapha\"el directed
-the work and reviewed every result and every slide, and his critiques changed
-the project at the following points.
-\begin{itemize}
-\item He moved the prototype to CUDA, as the course and the proposal ask, and
-put the bit-parallel algorithm at the centre, as the instructor's feedback
-suggested.
-\item He questioned whether the earlier results were still valid, so that every
-version was measured again on the same node with the same rules.
-\item He kept git unmodified as the baseline, since the goal is to improve
-\texttt{git diff}, and asked to separate the algorithm from the GPU, which gave
-the five versions of Table~\ref{tab:versions}.
-\item He replaced a few real corpora with a controlled grid of file length and
-share of changes built from real hunks, and kept real commits and release
-diffs to see where real work falls.
-\item He noticed that the 200 pairs of a cell, which are only samples, had been
-diffed all at once, which mixed parallelism between files with parallelism
-inside a file. This gave the $K$ axis, with git on one thread and one file
-after another, as git runs.
-\item He asked for analyses as trends with a cause taken from the mechanism,
-and for explanations he could check himself, such as the costs of both
-algorithms or why one warp fills a whole table slowly.
-\end{itemize}
-Every number in this report comes from the measurements described above, and
-no number was adjusted by hand.
+\textbf{Rapha\"el Mouchonnet} took over this work with an AI coding agent
+(Claude Code, Anthropic) and focused on experimental rigour. He defined each
+problem to solve and had the agent apply it to the code base. He had the
+parallel codes rewritten in CUDA and C++ so that they could be compared with
+each other, with one version for each improvement to check
+(Table~\ref{tab:versions}). He defined the three dimensions of the problem
+(file length, share of changed lines and number of files per diff) and changed
+the dataset so that the results follow these three dimensions. He also chose
+what to measure and how to show it, such as the ratio between GPU and CPU or
+between the two algorithms, drew the conclusions and checked them against
+git's real commits. He made the slides and wrote this report.
+
+\textbf{Use of AI in this report.} The plan of the report, the critical
+choices and the parts that needed judgement were written by us. The precise
+descriptions of the algorithms, of the code and of the existing work, which
+come from the code and its notes, were drafted with the AI agent and then
+reviewed by us. The references are the three papers given by the instructor,
+Myers' algorithm and git's own code, plus the bit-parallel LCS and band papers
+that describe the method we use, whose details we checked against their
+published versions. The code was written by AI agents under our direction,
+and every number in this report comes from the measurements described above,
+with no number adjusted by hand.
 
 \begin{thebibliography}{9}\small
 \bibitem{myers86} E.~W. Myers. An O(ND) difference algorithm and its variations. \emph{Algorithmica} 1:251--266, 1986.
