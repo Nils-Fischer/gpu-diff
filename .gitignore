@@ -9,3 +9,16 @@
 /build/
 /smoke/wave_*
 /smoke/small*
+
+# Generated or regenerable (see README)
+/git.git/
+/slides_work/release/
+/slides_work/export/
+/slides_work/render/
+/slides_work/kgif/
+/slides_work/live/
+/cuda/build/
+/report/*.aux
+/report/*.log
+/report/*.out
+__pycache__/
