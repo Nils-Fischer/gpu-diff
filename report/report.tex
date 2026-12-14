@@ -513,21 +513,21 @@ inside one file or across several files, in the algorithm itself or on the GPU.
 He was at the origin of every parallelisation and algorithmic improvement we
 tried, building on the existing work, on his own research and on the help of
 AI. With an AI coding agent he then built the first environment and the first
-versions, in several programming languages (Bend and Mojo), which gave the base
-code of the project. After the proposal he applied the bit-parallel algorithm
-the instructor suggested, with the same method.
+versions, which gave the base code of the project. After the proposal he
+applied the bit-parallel algorithm the instructor suggested, with the same
+method.
 
 \textbf{Rapha\"el Mouchonnet} took over this work with an AI coding agent
 (Claude Code, Anthropic) and focused on experimental rigour. He defined each
-problem to solve and had the agent apply it to the code base. He had the
-parallel codes rewritten in CUDA and C++ so that they could be compared with
-each other, with one version for each improvement to check
+problem to solve and had the agent apply it to the code base. He made the
+code production ready, with one version for each improvement to check, so
+that the versions could be compared with each other
 (Table~\ref{tab:versions}). He defined the three dimensions of the problem
 (file length, share of changed lines and number of files per diff) and changed
 the dataset so that the results follow these three dimensions. He also chose
 what to measure and how to show it, such as the ratio between GPU and CPU or
 between the two algorithms, drew the conclusions and checked them against
-git's real commits. He made the slides and wrote this report with the agent, as described below.
+git's real commits. He made the slides and wrote this report, as described below.
 
 \textbf{Use of AI.} We used an AI coding agent (Claude Code) for the code,
 the experiments, the slides and the report, always under our direction and with
