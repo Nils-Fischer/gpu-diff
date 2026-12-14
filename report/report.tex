@@ -35,7 +35,7 @@ inserted lines, and version control runs it all the time, in \texttt{git diff},
 \texttt{git log -p}, code review and merges. Git computes it with Myers'
 algorithm~\cite{myers86} in its \texttt{xdiff} library~\cite{xdiff}, on a
 single CPU thread and one file after another. In minimal mode
-(\texttt{--minimal}) the result is the shortest edit script. Since the cost of
+(\texttt{-{}-minimal}) the result is the shortest edit script. Since the cost of
 Myers' algorithm grows with the square of the number of changes $D$, a heavily
 rewritten file (a port, a generated file, a large refactoring) is slow, while a
 file with a few changed lines is very fast.
@@ -53,17 +53,16 @@ which dimension, and therefore when we can hope to beat \texttt{git diff}.
 \section{Existing work}
 %==============================================================================
 
-\textbf{Myers' O(ND) algorithm.} Myers~\cite{myers86} searches the edit graph
-in rounds $d=0,1,2,\dots$, where round $d$ finds on each diagonal the furthest
-point reachable with $d$ changes and then follows the run of equal lines that
-starts there (the ``snake''). The cost is $O((N+M)D)$, and a linear-space
-variant splits the problem at the middle of the path. Git's \texttt{xdiff}
+\textbf{Myers' O(ND) algorithm.} Myers~\cite{myers86} finds the shortest edit
+script by exploring the edit graph one number of changes at a time, in
+$O((N+M)D)$ time for files of $N$ and $M$ lines with $D$ changes, and gives a
+linear-space variant that splits the problem at the middle of the path. Git's \texttt{xdiff}
 implements this variant, after removing the common prefix and suffix and the
 lines that occur in one file only.
 
-\textbf{Bit-parallel LCS.} The diff can also be read from the longest common
-subsequence (LCS) of the two files, since $D = N + M - 2\,\mathrm{LCS}$, and
-the LCS is given by a dynamic programming table of $N\times M$ cells. Allison
+\textbf{Bit-parallel LCS.} The longest common subsequence (LCS) of two files
+gives their diff as well, and it is computed by a dynamic programming table of
+$N\times M$ cells. Allison
 and Dix~\cite{allison86} and Crochemore et al.~\cite{crochemore01} store one
 column of this table as a bit vector and update it with a few word operations,
 so that a column of $N$ cells costs $N/w$ operations on $w$-bit words.
@@ -293,7 +292,7 @@ the median of 5 rounds (3 rounds above 15\,s, 1 round above 60\,s), and the
 rounds of all versions are interleaved so that a disturbance hits all of them.
 
 \textbf{Correctness.} Before any timing, every version must give for every pair
-the same number of changed lines as \texttt{git diff --minimal}, on test inputs
+the same number of changed lines as \texttt{git diff -{}-minimal}, on test inputs
 and on all timed inputs. Our versions also check that their edit script is
 valid, and \texttt{compute-sanitizer} memcheck reports no error.
 
@@ -456,7 +455,7 @@ as commits a single CPU thread would likely win by an even larger margin. The gr
 is built from real lines and real hunks, but its files are cut to exact lengths
 and rewritten up to a fixed share of changes, so it does not reproduce how
 changes are spread inside real files. We compare against
-\texttt{git diff --minimal}, while plain \texttt{git diff} uses heuristics that
+\texttt{git diff -{}-minimal}, while plain \texttt{git diff} uses heuristics that
 stop the search early on files with many changes, so the gain of bit-parallel
 on such files is smaller against git's default mode. git's time also includes
 the sliding of change blocks to nicer positions (\texttt{xdl\_change\_compact}),
@@ -516,8 +515,8 @@ with no number adjusted by hand.
 \section{Source code, inputs and how to run}
 
 \textbf{Code.} The code is at \url{https://github.com/Nils-Fischer/gpu-diff},
-branch \texttt{Raphael}. The CUDA work is in \texttt{cuda/}, with
-\texttt{gpudiff.cu} (BP GPU, and Myers GPU with \texttt{--myers}),
+branch \texttt{main}, whose \texttt{README.md} gives a map of the repository. The CUDA work is in \texttt{cuda/}, with
+\texttt{gpudiff.cu} (BP GPU, and Myers GPU with \texttt{-{}-myers}),
 \texttt{core.h} (code shared by GPU and CPU, such as the band, the Eq masks,
 the warp DP, the traceback and the warp Myers), \texttt{host.h} (input, memory
 layout, checker), \texttt{bpcpu.cpp} (BP CPU) and \texttt{scripts/}
@@ -525,6 +524,12 @@ layout, checker), \texttt{bpcpu.cpp} (BP CPU) and \texttt{scripts/}
 \texttt{gpu/core.c}, which includes git's unmodified \texttt{xdiffi.c} from
 \texttt{fuzz/vendor/}. The figures of this report are made by
 \texttt{report/figs.py} from \texttt{cuda/results/}.
+
+\textbf{Check in one minute.} From the root of the repository,
+\texttt{tests/check\_cpu.sh} checks without a GPU that BP CPU and the GPU code
+of both GPU versions (run on the CPU by \texttt{cpudiff -{}-emu}) give git's
+minimal diff, and \texttt{report/verify.sh} rebuilds every number and figure of
+this report from the measurements in \texttt{cuda/results/}.
 
 \textbf{Build.} From \texttt{cuda/}, on a node with CUDA, run
 \begin{verbatim}
@@ -538,7 +543,9 @@ lines, then one id and one indent per line). \texttt{bench/corpus.py git-log
 git.git 1000 OUT} extracts the changed files of git's last 1,000 commits,
 \texttt{bench/prepare.py cases OUT 1 real.cases} turns them into ids, and
 \texttt{cuda/scripts/gen\_ladder.py real.cases ladder 200 1 100,\dots,25600
-1,2,5,10,20,40,80} builds the grid.
+1,2,5,10,20,40,80} builds the grid. A release diff is extracted with
+\texttt{bench/corpus.py bun-edit git.git v2.45.0 v2.46.0 OUT}, then turned into
+ids in the same way.
 
 \textbf{Run.} \texttt{GD\_GROUP=K} sets the number of files per diff (or
 \texttt{GD\_SIZES=FILE} with one diff size per line), and each tool prints its
