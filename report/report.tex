@@ -393,14 +393,19 @@ git). With one file per diff Myers CPU is git itself.}
 \label{fig:gain}
 \end{figure}
 
-\textbf{And on real commits?} (Figure~\ref{fig:real}). Real commits fall in a
-small corner of the grid, since $\nrealtypical$\,\% of their files have at most
-1,600 lines and at most 5\,\% changed, only $\nreallong$\,\% have 6,400 lines or
-more, and half of the commits change a single file. This is the corner where
-git is fast and where no thread or GPU pays off. The whole sample takes
-$\nrealgit$\,ms with git and $\nrealbpcpuone$\,ms with BP CPU on one thread,
-while every version that starts a thread per file or uses the GPU is slower
-than git, because a commit is only a fraction of a millisecond of work.
+\textbf{And on real commits?} (Figure~\ref{fig:real}). For the real sets we add
+a sixth version, BP CPU on one thread, which runs the bit-parallel algorithm on
+one file after another, like git, without any thread. Our intuition was that
+on small files even the parallelism between files might cost more time than it
+saves. Real commits fall in a small corner of the grid, since
+$\nrealtypical$\,\% of their files have at most 1,600 lines and at most
+5\,\% changed, only $\nreallong$\,\% have 6,400 lines or more, and half of the
+commits change a single file. The whole sample takes $\nrealgit$\,ms with git
+and $\nrealbpcpuone$\,ms with BP CPU on one thread, while every version that
+starts a thread per file or uses the GPU is slower than git, because a commit is
+only a fraction of a millisecond of work. On everyday commits, parallelism is
+thus a false good idea, and only the better algorithm on a single thread makes
+the diff faster.
 
 \begin{figure}[H]
 \centering
@@ -411,18 +416,19 @@ diff.}
 \label{fig:real}
 \end{figure}
 
-\textbf{And on a large diff?} (Table~\ref{tab:release}). A diff between two
+\textbf{And on a large diff?} (Figure~\ref{fig:release}). A diff between two
 releases is the opposite case, with hundreds of files in one diff. BP GPU takes
 about 5\,ms where git takes 26 to 45\,ms, which makes it $\nrelgitmin$ to
 $\nrelgitmax\times$ faster than git and $\nrelcpumin$ to $\nrelcpumax\times$
 faster than the best CPU version.
 
-\begin{table}[H]
-\centering\small
-\input{rel_table}
-\caption{Release diffs of git, each one diff of all changed files.}
-\label{tab:release}
-\end{table}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{fig_release.pdf}
+\caption{Release diffs of git, each one diff of all changed files. Time of each
+version.}
+\label{fig:release}
+\end{figure}
 
 \subsection{Discussion}
 
@@ -442,7 +448,11 @@ a single \texttt{git diff} command.
 \subsection{Limits of our evaluation}
 
 All results come from one machine, a 2018 GPU against 32 CPU cores of the same
-generation, and other chips would move the borders between the zones. The grid
+generation, and newer chips would move the borders between the zones. Since
+then one CPU core has become faster, and the throughput of GPUs has grown even
+more, which would favour the GPU on large diffs. The fixed costs of the GPU,
+its launches and its transfers, have shrunk much less, so on small diffs such
+as commits a single CPU thread would likely win by an even larger margin. The grid
 is built from real lines and real hunks, but its files are cut to exact lengths
 and rewritten up to a fixed share of changes, so it does not reproduce how
 changes are spread inside real files. We compare against
@@ -498,7 +508,7 @@ with no number adjusted by hand.
 \bibitem{crochemore01} M.~Crochemore, C.~S. Iliopoulos, Y.~J. Pinzon and J.~F. Reid. A fast and practical bit-vector algorithm for the longest common subsequence problem. \emph{Information Processing Letters} 80(6):279--285, 2001.
 \bibitem{myers99} G.~Myers. A fast bit-vector algorithm for approximate string matching based on dynamic programming. \emph{Journal of the ACM} 46(3):395--415, 1999.
 \bibitem{ukkonen85} E.~Ukkonen. Algorithms for approximate string matching. \emph{Information and Control} 64(1--3):100--118, 1985.
-\bibitem{cameron14} R.~D. Cameron, T.~C. Shermer, A.~Shriraman, K.~S. Herdy, D.~Lin, B.~R. Hull and M.~Lin. Bitwise data parallelism in regular expression matching. In \emph{PACT}, 2014.
+\bibitem{cameron14} R.~D. Cameron, T.~C. Shermer, A.~Shriraman, K.~S. Herdy, D.~Lin, B.~R. Hull and M.~Lin. Bitwise data parallelism in regular expression matching. In \emph{PACT}, pages 139--150, 2014.
 \bibitem{ge25} T.~Ge, X.~Chu and H.~Liu. Interleaved bitstream execution for multi-pattern regex matching on GPUs. In \emph{MICRO}, 2025. \url{https://doi.org/10.1145/3725843.3756052}.
 \end{thebibliography}
 
