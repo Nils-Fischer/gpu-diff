@@ -15,6 +15,7 @@ presented in class is in [slides/](slides/).
 ## Check in one minute
 
 ```bash
+git clone https://github.com/Nils-Fischer/gpu-diff && cd gpu-diff
 tests/check_cpu.sh     # correctness without a GPU: every version gives git's minimal diff
 report/verify.sh       # every number and figure of the report, rebuilt from cuda/results/
 ```
