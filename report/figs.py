@@ -54,26 +54,41 @@ plt.rcParams.update({'font.size': 8, 'font.family': 'serif', 'axes.titlesize': 9
 RG = LinearSegmentedColormap.from_list('rg', ['#b91c1c', '#ffffff', '#15803d'])
 
 
-def heat(ax, M, title, fmt=lambda r: f'{r:.1f}' if r < 9.95 else f'{r:.0f}'):
+def fmt2(r):
+    return f'{r:.2f}'[1:] if r < 0.995 else f'{r:.1f}' if r < 9.95 else f'{r:.0f}'
+
+
+def heat(ax, M, title, fmt=fmt2):
     lm = [[math.log10(v) for v in row] for row in M]
     ax.imshow(lm, cmap=RG, norm=TwoSlopeNorm(0, -1.5, 1.5), origin='lower', aspect='auto')
     for i, row in enumerate(M):
         for j, v in enumerate(row):
-            ax.text(j, i, fmt(v), ha='center', va='center', fontsize=6, color='white' if abs(math.log10(v)) > 0.9 else 'black')
+            ax.text(j, i, fmt(v), ha='center', va='center', fontsize=5.5, color='white' if abs(math.log10(v)) > 0.9 else 'black')
     ax.set_xticks(range(len(PCTS)), [f'{p}' for p in PCTS])
     ax.set_yticks(range(len(LENS)), [f'{L:,}' for L in LENS])
     ax.set_xlabel('Lines changed (%)')
     ax.set_title(title)
 
 
-# ---- Fig 2: algorithm (CPU, K=1) and GPU pay-off (bit-parallel, K=1 and K=100)
-fig, ax = plt.subplots(1, 3, figsize=(7.0, 2.7), sharey=True)
-heat(ax[0], grid(lambda L, p: tm(L, p, 'myers-cpu', 1) / tm(L, p, 'bp-cpu', 1)), '(a) Myers CPU / BP CPU, $K$=1')
-heat(ax[1], grid(lambda L, p: tm(L, p, 'bp-cpu', 1) / tm(L, p, 'bp-gpu', 1)), '(b) BP CPU / BP GPU, $K$=1')
-heat(ax[2], grid(lambda L, p: tm(L, p, 'bp-cpu', 100) / tm(L, p, 'bp-gpu', 100)), '(c) BP CPU / BP GPU, $K$=100')
-ax[0].set_ylabel('Lines per file')
-fig.tight_layout()
-fig.savefig('fig_maps.pdf')
+# ---- Fig algo: Myers / bit-parallel on the same device, K=1
+def heatrow(fname, panels, h=2.7):
+    fig, ax = plt.subplots(1, len(panels), figsize=(7.0, h), sharey=True)
+    for a, (title, f) in zip(ax, panels):
+        heat(a, grid(f), title)
+    ax[0].set_ylabel('Lines per file')
+    fig.tight_layout()
+    fig.savefig(fname)
+
+
+heatrow('fig_algo.pdf', [
+    ('(a) CPU: Myers CPU / BP CPU, $K$=1', lambda L, p: tm(L, p, 'myers-cpu', 1) / tm(L, p, 'bp-cpu', 1)),
+    ('(b) GPU: Myers GPU / BP GPU, $K$=1', lambda L, p: tm(L, p, 'myers-gpu', 1) / tm(L, p, 'bp-gpu', 1))])
+# ---- Fig gpu: CPU / GPU for the same algorithm, K=1 and K=100
+heatrow('fig_gpu.pdf', [
+    ('(a) Myers, $K$=1', lambda L, p: tm(L, p, 'myers-cpu', 1) / tm(L, p, 'myers-gpu', 1)),
+    ('(b) Myers, $K$=100', lambda L, p: tm(L, p, 'myers-cpu', 100) / tm(L, p, 'myers-gpu', 100)),
+    ('(c) BP, $K$=1', lambda L, p: tm(L, p, 'bp-cpu', 1) / tm(L, p, 'bp-gpu', 1)),
+    ('(d) BP, $K$=100', lambda L, p: tm(L, p, 'bp-cpu', 100) / tm(L, p, 'bp-gpu', 100))], h=2.5)
 
 # ---- Fig 3: fastest version at K = 1, 20, 100, with its gain over git
 fig, ax = plt.subplots(1, 3, figsize=(7.0, 2.7), sharey=True)
@@ -93,22 +108,6 @@ h = [plt.Rectangle((0, 0), 1, 1, color=HUE[v]) for v in VERS]
 fig.legend(h, [NAME[v] for v in VERS], loc='lower center', ncol=5, frameon=False, bbox_to_anchor=(0.5, -0.02))
 fig.tight_layout(rect=(0, 0.07, 1, 1))
 fig.savefig('fig_best.pdf')
-
-# ---- Fig 1: one file (K=1): time against the changes (12,800 lines) and the length (10 %)
-CUR = ['git', 'myers-gpu', 'bp-cpu', 'bp-gpu']
-fig, ax = plt.subplots(1, 2, figsize=(7.0, 2.6))
-for v in CUR:
-    ls = '--' if 'cpu' in v or v == 'git' else '-'
-    ax[0].plot(PCTS, [tm(12800, p, v, 1) for p in PCTS], ls, marker='o', ms=3, color=HUE[v], label=NAME[v])
-    ax[1].plot(LENS, [tm(L, 10, v, 1) for L in LENS], ls, marker='o', ms=3, color=HUE[v], label=NAME[v])
-for a in ax:
-    a.set_xscale('log'); a.set_yscale('log'); a.set_ylabel('Time of one file (ms)'); a.grid(alpha=.3, which='major')
-ax[0].set_xlabel('Lines changed (%), files of 12,800 lines'); ax[0].set_xticks(PCTS, [str(p) for p in PCTS])
-ax[1].set_xlabel('Lines per file, 10 % changed')
-fig.legend(*ax[0].get_legend_handles_labels(), loc='lower center', ncol=4, frameon=False)
-fig.tight_layout(rect=(0, 0.08, 1, 1))
-fig.savefig('fig_curves.pdf')
-
 
 # ---- real commits and release diffs
 def rows(dirs, pred):
@@ -138,23 +137,37 @@ for d in [OLD_REL] + NEW:
 sizes = sorted(int(x) for x in open('../cuda/data/commits.sizes').read().split())
 
 ORDER = ['git', 'bp-cpu-1', 'bp-cpu', 'myers-cpu', 'bp-gpu', 'myers-gpu']
-fig, ax = plt.subplots(1, 2, figsize=(7.0, 2.2), gridspec_kw={'width_ratios': [1, 1.2]})
+cells = {}
+for r in csv.DictReader(open('../cuda/results/real_cells_k.tsv'), delimiter='\t'):
+    cells[(int(r['L']), min(PCTS, key=lambda q: abs(q - float(r['pct']))))] = int(r['pairs'])
+ntot = sum(cells.values())
+fig, ax = plt.subplots(1, 2, figsize=(7.0, 2.6), gridspec_kw={'width_ratios': [1, 1.25]})
+M = [[100 * cells.get((L, p), 0) / ntot for p in PCTS] for L in LENS]
+ax[0].imshow(M, cmap='Blues', origin='lower', aspect='auto', vmin=0, vmax=20)
+for i, row in enumerate(M):
+    for j, v in enumerate(row):
+        ax[0].text(j, i, '0' if v == 0 else '<1' if v < 0.5 else f'{v:.0f}', ha='center', va='center', fontsize=5.5, color='white' if v > 10 else 'black')
+ax[0].set_xticks(range(len(PCTS)), [str(p) for p in PCTS]); ax[0].set_yticks(range(len(LENS)), [f'{L:,}' for L in LENS])
+ax[0].set_xlabel('Lines changed (%)'); ax[0].set_ylabel('Lines per file')
+ax[0].set_title(f'(a) Where the {ntot:,} real files fall (%)')
 vv = [v for v in ORDER if v in real]
-ax[0].barh(range(len(vv)), [real[v] * len(sizes) for v in vv], color=[HUE[v] for v in vv])
-ax[0].set_yticks(range(len(vv)), [NAME[v] for v in vv]); ax[0].invert_yaxis()
-ax[0].set_xlabel(f'Total time, {len(sizes)} commits one after another (ms)')
+ax[1].barh(range(len(vv)), [real[v] * len(sizes) for v in vv], color=[HUE[v] for v in vv])
+ax[1].set_yticks(range(len(vv)), [NAME[v] for v in vv]); ax[1].invert_yaxis()
+ax[1].set_xlabel(f'Total time of the {len(sizes)} commits (ms)')
 for i, v in enumerate(vv):
-    ax[0].text(real[v] * len(sizes), i, f' {real[v] * len(sizes):.0f}', va='center', fontsize=7)
-ax[0].set_title('(a) git\'s last 1,000 commits')
-names = sorted(rel)
-w = 0.13
-for k, v in enumerate(ORDER):
-    ax[1].bar([i + (k - 2.5) * w for i in range(len(names))], [rel[n].get(v, float('nan')) for n in names], w, color=HUE[v], label=NAME[v])
-ax[1].set_yscale('log'); ax[1].set_ylabel('Time of the diff (ms)')
-ax[1].set_xticks(range(len(names)), [n.split('rel-')[1].replace('.0-2.', '→').replace('.0', '') for n in names])
-ax[1].legend(frameon=False, fontsize=6, loc='upper left', bbox_to_anchor=(1.0, 1.0)); ax[1].set_title('(b) Release diffs, one diff of all files')
+    ax[1].text(real[v] * len(sizes), i, f' {real[v] * len(sizes):.0f}', va='center', fontsize=7)
+ax[1].set_xlim(0, max(real[v] for v in vv) * len(sizes) * 1.15)
+ax[1].set_title('(b) Time, one diff per commit')
 fig.tight_layout()
 fig.savefig('fig_real.pdf')
+rel_files = {n: int(open(f'../slides_work/release/{n.split("/")[-1]}.cases').readline()) for n in rel}
+names = sorted(rel)
+with open('rel_table.tex', 'w') as f:
+    f.write('% generated by figs.py\n\\begin{tabular}{@{}lrrr@{}}\n\\toprule\n')
+    f.write('Time of the diff (ms) & ' + ' & '.join(f"v{n.split('rel-')[1].split('-')[0][:-2]}$\\to${n.split('-')[-1][:-2]} ({rel_files[n]:,} files)" for n in names) + ' \\\\\n\\midrule\n')
+    for v in ORDER:
+        f.write(NAME[v] + ' & ' + ' & '.join(f'{rel[n][v]:.1f}' for n in names) + ' \\\\\n')
+    f.write('\\bottomrule\n\\end{tabular}\n')
 
 # ---- numbers
 def wins(a, b, K):
@@ -194,6 +207,15 @@ c = [min(rel[n][v] for v in ('bp-cpu', 'bp-cpu-1', 'myers-cpu', 'git')) / rel[n]
 N['relgitmin'], N['relgitmax'] = f'{min(g):.0f}', f'{max(g):.0f}'
 N['relcpumin'], N['relcpumax'] = f'{min(c):.1f}', f'{max(c):.1f}'
 N['relbpgpu'] = ', '.join(f"{rel[n]['bp-gpu']:.1f}" for n in names)
+N['realtypical'] = f"{100 * sum(c for (L, p), c in cells.items() if L <= 1600 and p <= 5) / ntot:.0f}"
+N['reallong'] = f"{100 * sum(c for (L, p), c in cells.items() if L >= 6400) / ntot:.0f}"
+N['realmany'] = f"{100 * sum(c for (L, p), c in cells.items() if p >= 20) / ntot:.0f}"
+aw = [sum(tm(L, p, 'myers-cpu', K) > tm(L, p, 'bp-cpu', K) for L in LENS for p in PCTS) for K in KS]
+ag = [sum(tm(L, p, 'myers-gpu', K) > tm(L, p, 'bp-gpu', K) for L in LENS for p in PCTS) for K in KS]
+N['algocpumin'], N['algocpumax'], N['algogpumin'], N['algogpumax'] = min(aw), max(aw), min(ag), max(ag)
+mw = [sum(tm(L, p, 'myers-cpu', K) > tm(L, p, 'myers-gpu', K) for L in LENS for p in PCTS) for K in KS]
+N['gpuwinsMtwenty'] = mw[KS.index(20)]
+N['gpuwinsMfive'] = mw[KS.index(5)]
 with open('numbers.tex', 'w') as f:
     f.write(f'% generated by figs.py ({"final: git re-measured" if FINAL else "PROVISIONAL: old git numbers"})\n')
     for k, v in N.items():
