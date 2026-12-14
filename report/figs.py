@@ -51,6 +51,10 @@ def grid(f):
 
 
 plt.rcParams.update({'font.size': 8, 'font.family': 'serif', 'axes.titlesize': 9})
+def save(fig, name):
+    fig.savefig(name, metadata={'CreationDate': None})   # no date: the same data give the same bytes
+
+
 RG = LinearSegmentedColormap.from_list('rg', ['#b91c1c', '#ffffff', '#15803d'])
 
 
@@ -77,7 +81,7 @@ def heatrow(fname, panels, h=2.7):
         heat(a, grid(f), title)
     ax[0].set_ylabel('Lines per file')
     fig.tight_layout()
-    fig.savefig(fname)
+    save(fig, fname)
 
 
 heatrow('fig_algo.pdf', [
@@ -110,7 +114,7 @@ ax[0].set_ylabel('Lines per file')
 h = [plt.Rectangle((0, 0), 1, 1, color=HUE[v]) for v in VERS]
 fig.legend(h, [NAME[v] for v in VERS], loc='lower center', ncol=5, frameon=False, bbox_to_anchor=(0.5, -0.02))
 fig.tight_layout(rect=(0, 0.07, 1, 1))
-fig.savefig('fig_best.pdf')
+save(fig, 'fig_best.pdf')
 
 # ---- Fig gain: speed-up over git of Myers CPU (files in parallel) and of the fastest version
 heatrow('fig_gain.pdf', [
@@ -172,7 +176,7 @@ for i, v in enumerate(vv):
 ax[1].set_xlim(0, max(real[v] for v in vv) * len(sizes) * 1.15)
 ax[1].set_title('(b) Time, one diff per commit')
 fig.tight_layout()
-fig.savefig('fig_real.pdf')
+save(fig, 'fig_real.pdf')
 rel_files = {n: int(open(f'../slides_work/release/{n.split("/")[-1]}.cases').readline()) for n in rel}
 names = sorted(rel)
 RV = ['git', 'myers-cpu', 'bp-cpu-1', 'bp-cpu', 'myers-gpu', 'bp-gpu']
@@ -192,7 +196,7 @@ for a, n in zip(ax, names):
     a.set_title(f"git {n.split('rel-')[1].split('-')[0][:-2]} $\\to$ {n.split('-')[-1][:-2]}, {rel_files[n]:,} files", fontsize=8)
 ax[0].set_yticks(range(len(RV)), [RN[v] for v in RV]); ax[0].invert_yaxis()
 fig.tight_layout()
-fig.savefig('fig_release.pdf')
+save(fig, 'fig_release.pdf')
 
 # ---- numbers
 def wins(a, b, K):
