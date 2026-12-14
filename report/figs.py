@@ -177,7 +177,8 @@ ax[1].set_xlim(0, max(real[v] for v in vv) * len(sizes) * 1.15)
 ax[1].set_title('(b) Time, one diff per commit')
 fig.tight_layout()
 save(fig, 'fig_real.pdf')
-rel_files = {n: int(open(f'../slides_work/release/{n.split("/")[-1]}.cases').readline()) for n in rel}
+rel_files = {r['input']: int(r['pairs']) for r in csv.DictReader(open(f'{OLD_REL}/stats.tsv'), delimiter='\t')
+             if r['input'] in rel}   # number of changed files of each release diff
 names = sorted(rel)
 RV = ['git', 'myers-cpu', 'bp-cpu-1', 'bp-cpu', 'myers-gpu', 'bp-gpu']
 RN = {'git': 'git (1 thread)', 'myers-cpu': 'Myers CPU', 'bp-cpu-1': 'BP CPU, 1 thread', 'bp-cpu': 'BP CPU',
