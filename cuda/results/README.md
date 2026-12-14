@@ -29,7 +29,7 @@ committed numbers and figures come from them.
   other versions are not affected.
 - **`kgrid-951472`, `951474`, `951475`**: first runs of the long-file rows,
   replaced by `951796` to `951799`.
-- **Everything else** (`run1-*`, `2x2-*`, `coal-*`, `final-*`, `batch-*`,
-  `myers-*`, `split-a01`, `summary.md`): earlier campaigns with other inputs
-  and with git measured on 8 to 64 threads. They show how the project evolved
-  and are not used by the report.
+- **`batch-951296`**: an earlier campaign with other inputs. The report does
+  not use it; `cuda/scripts/build_ladder.py` reads its log for a slide. The
+  other earlier campaigns were removed on December 14 and stay in the Git
+  history.

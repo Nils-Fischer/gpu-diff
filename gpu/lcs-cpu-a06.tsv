@@ -1,7 +1,0 @@
-bun-edit/def	0.869059	8	reduce
-bun-edit/min	0.828367	8	reduce
-bun-port/def	2.776181	16	hybrid
-bun-port/min	3.275269	32	hybrid
-git-log/def	17.884825	32	reduce
-git-log/min	17.400067	16	reduce
-fuzz/all	27.611247	32	reduce

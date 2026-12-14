@@ -108,7 +108,5 @@ measured.
 | [slides/](slides/) | the deck presented on December 7 |
 | [tests/](tests/) | the one-minute correctness check |
 | `*.bend`, [bench/](bench/), [smoke/](smoke/) | first prototype by Nils Fischer, git's xdiff ported to Bend with proved laws and fuzz |
-| [gpu/](gpu/) (`*.mojo`, `hist-*`, `lcs-*`) | Mojo GPU prototypes by Nils Fischer (Myers search, histogram diff, bit-parallel LCS) and their measurements, see `gpu/lcs-results.md` and `gpu/histogram-results.md` |
-| [HANDOFF.md](HANDOFF.md), [handoff/](handoff/) | Nils Fischer's working notes for the prototypes |
+| [gpu/](gpu/) (`*.mojo`, `hist-*`, `lcs-*`) | Mojo GPU prototypes by Nils Fischer (Myers search, histogram diff, bit-parallel LCS) |
 | [slides_work/](slides_work/) | workspace of the slide generator |
-| [history/](history/) | older versions of the slides |

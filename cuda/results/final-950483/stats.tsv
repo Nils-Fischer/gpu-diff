@@ -1,5 +1,0 @@
-input	pairs	median_lines	max_lines	total_lines	changed_pct	median_pair_changed_pct
-quad/small-few	1871	488	2104	2409822	1.4	0.9
-quad/small-many	1871	492	2714	2420261	77.4	77.0
-quad/large-few	465	3106	33661	4264928	0.5	0.1
-quad/large-many	465	3145	35677	4279724	77.5	77.9

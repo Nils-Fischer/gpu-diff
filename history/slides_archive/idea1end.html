@@ -1,9 +1,0 @@
-<section id="idea1end" class="content" hidden>
-<p class="chapter">2 – MYERS ON THE GPU</p>
-<p class="title">So, is it worth it?</p>
-<div class="body">
-<p class="statement">Myers on the GPU gains up to 12× with many changes, but loses on large files with few changes: its work per round is small and irregular.</p>
-</div>
-<div class="pageno"></div>
-<aside>So the GPU alone does not fix Myers. It gains up to 12 times on small files with many changes, but on large files with few changes it is slower than git, because the work of each round is small and irregular. We need a formulation where every step does the same regular work, whatever the number of changes. That is our second idea, the bit-parallel LCS.</aside>
-</section>

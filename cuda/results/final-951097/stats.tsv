@@ -1,4 +1,0 @@
-input	pairs	median_lines	max_lines	total_lines	changed_pct	median_pair_changed_pct
-ladder/L00100-t10	200	100	302	40297	8.7	6.1
-ladder/L25600-t40	200	25600	27861	10238250	39.8	39.8
-ladder/L25600-t80	200	25600	28478	10242170	78.9	79.2

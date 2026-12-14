@@ -1,4 +1,4 @@
-# LCS length of every case on the GPU. Design: gpu/lcs-results.md.
+# LCS length of every case on the GPU.
 # 1. Trim the common prefix and suffix.            (one thread per line)
 # 2. Drop the lines that occur on one side only.   (hash table, then pack)
 # 3. Trim again.

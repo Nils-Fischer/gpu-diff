@@ -3,7 +3,7 @@
 # (build/core_fair from gpu/core.c, build/oracle), writes the reference output of every corpus,
 # makes one fuzz case file with its reference, and times core_fair.
 # Usage: gpu/prep.sh [data_dir]   (default ~/gd-data; the corpora's .cases
-# files come from cds2:~/gd-data, see HANDOFF.md "Benchmark")
+# files come from cds2:~/gd-data)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 data=${1:-$HOME/gd-data}

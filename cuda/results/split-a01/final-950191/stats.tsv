@@ -1,3 +1,0 @@
-input	pairs	median_lines	max_lines	total_lines	changed_pct	median_pair_changed_pct
-split/git-log-rw-short	1835	480	2000	2275835	77.3	77.0
-split/git-log-rw-long	501	3053	35677	4424150	77.5	77.9

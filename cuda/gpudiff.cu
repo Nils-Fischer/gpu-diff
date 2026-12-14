@@ -576,7 +576,7 @@ int main(int argc, char **argv) {
   for (auto &s : st) CK(cudaStreamCreate(&s));
   if (!cold) {
     // An idle link drops to PCIe gen 1. One untimed 32 MB round trip brings
-    // it up, as in a busy diff server (see gpu/lcs-results.md).
+    // it up, as in a busy diff server.
     void *wh, *wd;
     CK(cudaMallocHost(&wh, 32 << 20));
     CK(cudaMalloc(&wd, 32 << 20));
