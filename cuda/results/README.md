@@ -27,9 +27,6 @@ committed numbers and figures come from them.
   inside the timer, so git was timed too slow. `gpu/xprepare-min.h` fixed it,
   and `figs.py` drops the old git and Myers CPU rows when newer ones exist. The
   other versions are not affected.
-- **`kgrid-951472`, `951474`, `951475`**: first runs of the long-file rows,
-  replaced by `951796` to `951799`.
-- **`batch-951296`**: an earlier campaign with other inputs. The report does
-  not use it; `cuda/scripts/build_ladder.py` reads its log for a slide. The
-  other earlier campaigns were removed on December 14 and stay in the Git
-  history.
+- Earlier campaigns, and the first runs of the long-file rows that
+  `kgrid-951796` to `951799` replaced, were removed on December 14 and stay
+  in the Git history.

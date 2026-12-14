@@ -102,11 +102,10 @@ measured.
 | [cuda/](cuda/) | final code: the GPU versions, BP CPU, the CPU reference and emulator (`cpudiff`), [its own README](cuda/README.md) |
 | [cuda/scripts/](cuda/scripts/) | input generators, measurement jobs (`kgrid.sh`), tables (`kgrid_table.py`), slide generator (`build_k.py`) |
 | [cuda/results/](cuda/results/) | every measurement job, one folder per job |
-| [gpu/core.c](gpu/core.c), [gpu/xprepare-min.h](gpu/xprepare-min.h) | the git baseline and Myers CPU, timing git's own record reduction |
+| [gpu/core.c](gpu/core.c), [gpu/xprepare-min.h](gpu/xprepare-min.h) | the git baseline and Myers CPU, timing git's own record reduction; `lcs-oracle.c` is the oracle built by `make` |
 | [fuzz/](fuzz/) | fuzz input generator, git's xdiff sources (`vendor/`) and the oracle |
 | [report/](report/) | the report, `figs.py` that makes its figures and numbers, `verify.sh` |
 | [slides/](slides/) | the deck presented on December 7 |
 | [tests/](tests/) | the one-minute correctness check |
-| `*.bend`, [bench/](bench/), [smoke/](smoke/) | first prototype by Nils Fischer, git's xdiff ported to Bend with proved laws and fuzz |
-| [gpu/](gpu/) (`*.mojo`, `hist-*`, `lcs-*`) | Mojo GPU prototypes by Nils Fischer (Myers search, histogram diff, bit-parallel LCS) |
+| [bench/](bench/) | extraction of file pairs from git (`corpus.py`) and their conversion to case files (`prepare.py`) |
 | [slides_work/](slides_work/) | workspace of the slide generator |

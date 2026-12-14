@@ -1,5 +1,5 @@
 // The oracle: git's unmodified xdiffi.c over prepared records. It reads
-// the fuzz case format and prints what main.bend prints.
+// the case format and prints the changed-line count of every case.
 #include "xinclude.h"
 #include "vendor/xdiffi.c"
 

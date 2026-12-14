@@ -2,7 +2,7 @@
 
 Usage: python3 gen_sweep.py OUT_DIR [SEED]
 
-Writes OUT_DIR/<sweep>-<value>.cases in the case format of bench/core.c:
+Writes OUT_DIR/<sweep>-<value>.cases in the case format of bench/prepare.py:
   size-<lines>      64 pairs, 5% of the lines changed, <lines> lines per file
   density-<pct>     64 pairs of 10,000 lines, <pct>% of the lines changed
   batch-<pairs>     <pairs> pairs of 2,000 lines, 5% changed

@@ -5,10 +5,6 @@ fewest inserted plus deleted lines, the same cost as `git diff --minimal`. It
 uses the bit-parallel LCS formulation (Crochemore et al., in the family of
 Myers' 1999 bit-vector algorithm), which maps well to GPU warps.
 
-The Mojo version in `../gpu/lcs.mojo` was the prototype. It computed only
-the LCS length. This CUDA version keeps its design and adds the traceback,
-so it outputs the diff itself.
-
 ## Pipeline
 
 Input: prepared files, one integer id per line (equal ids = equal lines),
@@ -43,10 +39,8 @@ DP.
 | `gpudiff.cu` | the GPU program |
 | `cpudiff.cpp` | CPU reference of the same algorithm, and `--emu`: the kernel's lane code in a simulated warp |
 | `scripts/test.sh` | correctness on a GPU node (all inputs against git, sanitizers) |
-| `scripts/bench.sh` | timing against `cpudiff`, lcs-cpu and git's xdiff; GPU time per kernel and copy (nsys) |
-| `bpcpu.cpp` | optimized CPU bit-parallel full diff (lcs-cpu's 64-bit banded DP, plus V kept in the band and the traceback), the CPU cell of the 2 x 2 comparison |
-| `scripts/bench_myers.sh` | the 2 x 2 comparison in one job: Myers / bit-parallel x CPU / GPU (xdiff, `gpudiff --myers`, `bpcpu`, `gpudiff`), all full minimal diffs checked against git |
-| `scripts/breakdown.py` | reads `nsys stats` CSV output into one line per input |
+| `bpcpu.cpp` | optimized CPU bit-parallel full diff (64-bit banded DP, V kept in the band, traceback): BP CPU |
+| `scripts/kgrid.sh` | the measurement job of the report: every version, K = 1 to 100, correctness checked first |
 | `scripts/gen_sweep.py` | synthetic inputs: file size, edit density, batch size |
 | `scripts/stress.py` | large random pairs that make the band slide |
 

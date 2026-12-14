@@ -1,4 +1,4 @@
-"""Where the pairs of a real input fall on the grid of build_ladder.py.
+"""Where the pairs of a real input fall on the grid of gen_ladder.py.
 
 Usage: python3 real_cells.py CASES   (with CASES.ref)
 Each pair goes to the nearest length (old file, log scale, 100 to 25,600) and

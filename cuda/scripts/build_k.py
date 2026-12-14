@@ -7,8 +7,8 @@ Cell = 200 pairs of one file length x one share of changed lines (ladder/).
 K = files per diff operation:
 the pairs of a cell are cut into consecutive operations of K files, done one
 after another. Time = one operation (median total / operations).
-Writes the map GIF frames to GIF_DIR/frames-<sid>/ (+ <sid>.timing, as
-build_gif.py) and prints the tables they show."""
+Writes the map GIF frames to GIF_DIR/frames-<sid>/ (+ <sid>.timing, read by
+assemble_gif.py) and prints the tables they show."""
 import math
 import os
 import sys

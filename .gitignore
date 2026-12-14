@@ -1,14 +1,5 @@
-/xdiff
-/xdiff.c
-/xdiff.gpu
-/fuzz/oracle
-/cases.txt
-*.profraw
-*.profdata
 .DS_Store
 /build/
-/smoke/wave_*
-/smoke/small*
 
 # Generated or regenerable (see README)
 /git.git/

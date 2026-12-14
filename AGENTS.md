@@ -12,6 +12,5 @@
   (`gpu/xprepare-min.h`), as our versions time theirs. Do not remove it.
 - On the course cluster, compute only through `srun` or `sbatch`
   (`-p class2`), never on the login node.
-- Keep `LAWS.bend` and `SPEC.bend` unchanged (Nils Fischer's prototype rule).
 - Inputs and generated files stay out of Git (see `.gitignore`). The README
   explains how to rebuild them.

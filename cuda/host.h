@@ -13,7 +13,7 @@
 
 namespace gd {
 
-// Input: the case format of bench/core.c. One case: "minimal indent", then
+// Input: the case format of bench/prepare.py. One case: "minimal indent", then
 // for each file its line count and one "id indent" pair per line. Equal ids
 // mean equal lines (the line hashing of git's xprepare.c is done before).
 struct Case { long a, b; int na, nb; };

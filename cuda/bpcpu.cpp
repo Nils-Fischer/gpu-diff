@@ -4,9 +4,8 @@
 //   bpcpu [--check] [--script FILE] CASES   (GD_GROUP=K or GD_SIZES=FILE:
 //   diff operations one after another, see op_cuts in host.h)
 //
-// It is ../gpu/lcs-cpu.c (64-bit words, OpenMP over pairs, hash reductions,
-// one Eq mask per frequent symbol, certified band doubled until exact) plus
-// what a diff needs: V of every column is kept inside the band, then a
+// 64-bit words, OpenMP over pairs, hash reductions, one Eq mask per frequent
+// symbol, a certified band doubled until exact, plus what a diff needs: V of every column is kept inside the band, then a
 // traceback marks the kept lines. Same input, output and checker as gpudiff
 // (host.h), so the four cells (Myers / bit-parallel x CPU / GPU) compare the
 // same work.

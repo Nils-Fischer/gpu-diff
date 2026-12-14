@@ -1,8 +1,6 @@
-// The baseline for gpu/climb.sh: git's unmodified xdiffi.c, as in
-// bench/core.c, but every case's records are built before the timer. So the
-// time is xdl_do_diff's Myers part, both xdl_change_compact calls and
-// xdl_build_script, the work gpu/xdiff.mojo times. bench/core.c also times
-// one malloc per line for the records, which is test-harness overhead.
+// The git baseline: git's unmodified xdiffi.c. Every case's records are built
+// before the timer; the timer covers git's record reduction (xprepare-min.h),
+// xdl_do_diff's Myers part, both xdl_change_compact calls and xdl_build_script.
 // Cases run in parallel with OpenMP (OMP_NUM_THREADS), one case per task;
 // GD_GROUP=K or GD_SIZES=FILE: diff operations one after another.
 // stdout: the oracle's output. stderr: "ms <diff> threads <n>", ms with
