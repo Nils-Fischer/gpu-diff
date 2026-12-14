@@ -1,0 +1,22 @@
+<section id="trust" class="content">
+<p class="chapter">6 – WHAT WE LEARNED</p>
+<p class="title">Can we trust these results?</p>
+<div class="body">
+<div class="pcblock pc-good">
+<p class="pc-t">Strengths</p>
+<p class="pc-l"><b>Exact</b> – all our versions are correct: they give the minimal diff, as git does.</p>
+<p class="pc-l"><b>Fair to git</b> – git’s own code, as git runs it: one thread, one file after another (whatever <i>K</i>).</p>
+<p class="pc-l"><b>Controlled and real</b> – an exhaustive grid, to see the weight of each variable: file length, share of changes and <i>K</i>; checked on 1,000 real commits and 3 release diffs.</p>
+</div>
+<div class="pcblock pc-bad">
+<p class="pc-t">Limits</p>
+<p class="pc-l"><b>One machine</b> – a 2018 GPU against a CPU of 32 cores.</p>
+<p class="pc-l"><b>GPU time</b> – starting the GPU, about 0.3 s per process, is not counted (could be added).</p>
+<p class="pc-l"><b>Small samples at large <i>K</i></b> – 200 pairs ÷ a large <i>K</i> leave few diffs per cell.</p>
+<p class="pc-l"><b>Bit-parallel on one thread</b> – only run on real commits and releases, not on the grid.</p>
+</div>
+<p class="pc-next"><b>Next steps</b> – more pairs per cell, the time of every diff to measure the noise, more repositories.</p>
+</div>
+<div class="pageno"></div>
+<aside>Can we trust these numbers? Strengths: every diff of our versions has git's minimal number of changes and is a valid diff, measured with and without groups, and with no memory error. The comparison is fair to git: we use git's own code, the way git runs it, on one thread, one file after another, and every version diffs exactly the same groups of files. The grid is controlled, one exact length and share of changes per cell, and we checked the conclusions on 1,000 real commits and on three release diffs. Limits: one machine, a 2018 GPU against a CPU of 32 cores, so other chips would move the borders: beyond 32 files per diff our CPU barely gains, while the GPU keeps gaining. The timer starts with the lines in memory: reading the files, the same for every version, and starting the GPU are not counted; we measured the start of the GPU at about 0.3 seconds per process, nothing for a diff server that stays up, but far more than one commit's diff for a single git diff command. With 200 pairs per cell, K equal 100 leaves only 2 diffs per cell, and the one-thread version of bit-parallel on the CPU was only run on the real commits and releases, not on the grid. So the next step is more measurement rather than more code: more pairs per cell, the time of every single diff to see the noise, and other repositories than git.</aside>
+</section>

@@ -1,0 +1,31 @@
+<section id="warp" hidden class="content">
+<p class="chapter">3 – BIT-PARALLEL LCS</p>
+<p class="title">How does a warp share one column?</p>
+<div class="skew fragment" data-fragment-index="1">
+<p class="sk-h">step →</p><p class="sk-h">0</p><p class="sk-h">1</p><p class="sk-h">2</p><p class="sk-h">3</p><p class="sk-h">4</p><p class="sk-h">5</p>
+<p class="sk-l">lane 0</p><p class="sk">c0</p><p class="sk">c1</p><p class="sk">c2</p><p class="sk">c3</p><p class="sk">c4</p><p class="sk">c5</p>
+<p class="sk-l">lane 1</p><p class="sk sk-off"></p><p class="sk">c0</p><p class="sk">c1</p><p class="sk">c2</p><p class="sk">c3</p><p class="sk">c4</p>
+<p class="sk-l">lane 2</p><p class="sk sk-off"></p><p class="sk sk-off"></p><p class="sk">c0</p><p class="sk">c1</p><p class="sk">c2</p><p class="sk">c3</p>
+<p class="sk-l">lane 3</p><p class="sk sk-off"></p><p class="sk sk-off"></p><p class="sk sk-off"></p><p class="sk">c0</p><p class="sk">c1</p><p class="sk">c2</p>
+</div>
+<div class="gring fragment" data-fragment-index="2" style="left:293px; top:415px; width:124px; height:90px;"></div>
+<div class="gring fragment" data-fragment-index="2" style="left:413px; top:505px; width:124px; height:90px;"></div>
+<div class="gring fragment" data-fragment-index="2" style="left:533px; top:595px; width:124px; height:90px;"></div>
+<div class="gring fragment" data-fragment-index="2" style="left:653px; top:685px; width:124px; height:90px;"></div>
+<svg class="garrows fragment" data-fragment-index="2" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="The carry goes from each lane to the next one step later">
+<defs><marker id="mk-warp" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#054b79"/></marker></defs>
+<line x1="380" y1="500" x2="432" y2="528" stroke="#054b79" stroke-width="4" marker-end="url(#mk-warp)"/>
+<line x1="500" y1="590" x2="552" y2="618" stroke="#054b79" stroke-width="4" marker-end="url(#mk-warp)"/>
+<line x1="620" y1="680" x2="672" y2="708" stroke="#054b79" stroke-width="4" marker-end="url(#mk-warp)"/>
+</svg>
+<div class="gpanel" style="left:1080px; width:712px; top:360px;">
+<div class="card">
+<p class="sentence">Long files: rows are split into 32-bit words, and <b>lane <i>w</i> of the warp holds word <i>w</i></b>. One warp diffs one file pair.</p>
+<p class="sentence fragment" data-fragment-index="1">Lanes are skewed in time: <b>word <i>w</i> runs column <i>c</i> at step <i>c</i> + <i>w</i></b>.</p>
+<p class="sentence fragment" data-fragment-index="2">So the carry of word <i>w</i> − 1 is ready one step earlier, in the lane below: <b>one __shfl_sync per step, no barrier</b>.</p>
+<p class="sentence fragment" data-fragment-index="3">Only a band of 32 · <i>R</i> words around the diagonal is computed. A pair whose result is not proven exact runs again with <i>R</i> = 2 … 64. <i>V</i> of every column is stored for the traceback.</p>
+</div>
+</div>
+<div class="pageno"></div>
+<aside>For long files, a column is many words. We give one warp to each file pair, and lane w holds word w. The addition needs the carry of the word below, so we skew the lanes in time: word w works on column c at step c plus w. The carry from the lane below was made one step before, so one shuffle per step is enough, with no barrier. We only compute a band around the diagonal, and a pair that needs a wider band runs again.</aside>
+</section>

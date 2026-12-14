@@ -1,0 +1,57 @@
+<section id="compare" class="content" hidden>
+<p class="chapter">3 – EVALUATION</p>
+<p class="title">Where does the speedup come from?</p>
+<div class="dsw s1" style="left:485px; top:292px;"></div>
+<p class="lname" style="left:525px; top:290px; width:220px;">small-few</p>
+<div class="dsw s2" style="left:735px; top:292px;"></div>
+<p class="lname" style="left:775px; top:290px; width:220px;">small-many</p>
+<div class="dsw s3" style="left:985px; top:292px;"></div>
+<p class="lname" style="left:1025px; top:290px; width:220px;">large-few</p>
+<div class="dsw s4" style="left:1235px; top:292px;"></div>
+<p class="lname" style="left:1275px; top:290px; width:220px;">large-many</p>
+<div class="mcell" style="left:420px; top:370px; width:380px; height:150px; gap:8px;">
+<p class="mname" style="font-family:Inter, sans-serif; font-size:26px;">git diff</p>
+<div class="mrow"><div style="width:95px; display:flex; justify-content:center;"><div class="s1" style="width:24px; height:24px;"></div></div><div style="width:95px; display:flex; justify-content:center;"><div class="s2" style="width:24px; height:24px;"></div></div><div style="width:95px; display:flex; justify-content:center;"><div class="s3" style="width:24px; height:24px;"></div></div><div style="width:95px; display:flex; justify-content:center;"><div class="s4" style="width:24px; height:24px;"></div></div></div>
+<div class="mrow"><p class="mnum" style="width:95px; font-size:28px;">7.23</p><p class="mnum" style="width:95px; font-size:28px;">420</p><p class="mnum" style="width:95px; font-size:28px;">31.0</p><p class="mnum" style="width:95px; font-size:28px;">8389</p></div>
+</div>
+<div class="mcell" style="left:1120px; top:370px; width:380px; height:150px; gap:8px;">
+<p class="mname" style="font-family:Inter, sans-serif; font-size:26px;">Myers GPU</p>
+<div class="mrow"><div style="width:95px; display:flex; justify-content:center;"><div class="s1" style="width:24px; height:24px;"></div></div><div style="width:95px; display:flex; justify-content:center;"><div class="s2" style="width:24px; height:24px;"></div></div><div style="width:95px; display:flex; justify-content:center;"><div class="s3" style="width:24px; height:24px;"></div></div><div style="width:95px; display:flex; justify-content:center;"><div class="s4" style="width:24px; height:24px;"></div></div></div>
+<div class="mrow"><p class="mnum" style="width:95px; font-size:28px;">2.29</p><p class="mnum" style="width:95px; font-size:28px;">35.7</p><p class="mnum" style="width:95px; font-size:28px;">42.2</p><p class="mnum" style="width:95px; font-size:28px;">3976</p></div>
+</div>
+<div class="mcell" style="left:420px; top:670px; width:380px; height:150px; gap:8px;">
+<p class="mname" style="font-family:Inter, sans-serif; font-size:26px;">Bit-parallel CPU</p>
+<div class="mrow"><div style="width:95px; display:flex; justify-content:center;"><div class="s1" style="width:24px; height:24px;"></div></div><div style="width:95px; display:flex; justify-content:center;"><div class="s2" style="width:24px; height:24px;"></div></div><div style="width:95px; display:flex; justify-content:center;"><div class="s3" style="width:24px; height:24px;"></div></div><div style="width:95px; display:flex; justify-content:center;"><div class="s4" style="width:24px; height:24px;"></div></div></div>
+<div class="mrow"><p class="mnum" style="width:95px; font-size:28px;">2.42</p><p class="mnum" style="width:95px; font-size:28px;">10.5</p><p class="mnum" style="width:95px; font-size:28px;">31.6</p><p class="mnum" style="width:95px; font-size:28px;">122</p></div>
+</div>
+<div class="mcell" style="left:1120px; top:670px; width:380px; height:150px; gap:8px;">
+<p class="mname" style="font-family:Inter, sans-serif; font-size:26px;">Bit-parallel GPU</p>
+<div class="mrow"><div style="width:95px; display:flex; justify-content:center;"><div class="s1" style="width:24px; height:24px;"></div></div><div style="width:95px; display:flex; justify-content:center;"><div class="s2" style="width:24px; height:24px;"></div></div><div style="width:95px; display:flex; justify-content:center;"><div class="s3" style="width:24px; height:24px;"></div></div><div style="width:95px; display:flex; justify-content:center;"><div class="s4" style="width:24px; height:24px;"></div></div></div>
+<div class="mrow"><p class="mnum" style="width:95px; font-size:28px;">1.94</p><p class="mnum" style="width:95px; font-size:28px;">3.90</p><p class="mnum" style="width:95px; font-size:28px;">6.20</p><p class="mnum" style="width:95px; font-size:28px;">329</p></div>
+</div>
+<p class="ginfo" style="left:420px; top:836px; width:1080px; text-align:center;">Time in ms. On an arrow: time before / time after.</p>
+<div class="fragment" data-fragment-index="1" style="position:absolute; left:0; top:0; width:1920px; height:1080px;">
+<svg class="garrows" viewBox="0 0 1920 1080" aria-label="Arrows from the CPU boxes to the GPU boxes: the GPU">
+<defs><marker id="cmp-ah-h" markerUnits="userSpaceOnUse" markerWidth="22" markerHeight="22" refX="20" refY="11" orient="auto"><path d="M0,0 L22,11 L0,22 z" fill="#054b79"/></marker></defs>
+<line x1="814" y1="445" x2="1106" y2="445" stroke="#054b79" stroke-width="4" marker-end="url(#cmp-ah-h)"/>
+<line x1="814" y1="745" x2="1106" y2="745" stroke="#054b79" stroke-width="4" marker-end="url(#cmp-ah-h)"/>
+</svg>
+<p class="mfac" style="left:800px; top:403px; width:320px; text-align:center;"><b>GPU</b></p>
+<p class="mfac" style="left:800px; top:459px; width:320px; text-align:center; font-size:24px;"><span style="color:#15803d">3.2×</span> · <span style="color:#15803d">12×</span> · <span style="color:#b91c1c">0.7×</span> · <span style="color:#15803d">2.1×</span></p>
+<p class="mfac" style="left:800px; top:703px; width:320px; text-align:center;"><b>GPU</b></p>
+<p class="mfac" style="left:800px; top:759px; width:320px; text-align:center; font-size:24px;"><span style="color:#15803d">1.3×</span> · <span style="color:#15803d">2.7×</span> · <span style="color:#15803d">5.1×</span> · <span style="color:#b91c1c">0.4×</span></p>
+</div>
+<div class="fragment" data-fragment-index="2" style="position:absolute; left:0; top:0; width:1920px; height:1080px;">
+<svg class="garrows" viewBox="0 0 1920 1080" aria-label="Arrows from Myers down to bit-parallel: the algorithm">
+<defs><marker id="cmp-ah-v" markerUnits="userSpaceOnUse" markerWidth="22" markerHeight="22" refX="20" refY="11" orient="auto"><path d="M0,0 L22,11 L0,22 z" fill="#054b79"/></marker></defs>
+<line x1="610" y1="532" x2="610" y2="658" stroke="#054b79" stroke-width="4" marker-end="url(#cmp-ah-v)"/>
+<line x1="1310" y1="532" x2="1310" y2="658" stroke="#054b79" stroke-width="4" marker-end="url(#cmp-ah-v)"/>
+</svg>
+<p class="mfac" style="left:254px; top:550px; width:330px; text-align:right;"><b>Algorithm</b></p>
+<p class="mfac" style="left:254px; top:584px; width:330px; text-align:right;"><span style="color:#15803d">3.0×</span> · <span style="color:#15803d">40×</span> · <span style="color:#b45309">1.0×</span> · <span style="color:#15803d">69×</span></p>
+<p class="mfac" style="left:1336px; top:550px; width:330px; text-align:left;"><b>Algorithm</b></p>
+<p class="mfac" style="left:1336px; top:584px; width:330px; text-align:left;"><span style="color:#15803d">1.2×</span> · <span style="color:#15803d">9.2×</span> · <span style="color:#15803d">6.8×</span> · <span style="color:#15803d">12×</span></p>
+</div>
+<div class="pageno"></div>
+<aside>The four versions with their times. Going right changes only the hardware, CPU to GPU: for Myers 3.2× on small-few, 12× on small-many, 0.7× on large-few, 2.1× on large-many; for bit-parallel 1.3× on small-few, 2.7× on small-many, 5.1× on large-few, 0.4× on large-many. Going down changes only the algorithm, Myers to bit-parallel: on the CPU 3.0× on small-few, 40× on small-many, 1.0× on large-few, 69× on large-many; on the GPU 1.2× on small-few, 9.2× on small-many, 6.8× on large-few, 12× on large-many. Following the arrows from git to bit-parallel on the GPU, the biggest factors come from the algorithm; the GPU adds up to 5.1×, except on large files with many changes where it loses.</aside>
+</section>

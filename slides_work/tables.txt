@@ -1,0 +1,90 @@
+changes 57 frames
+sizes 37 frames
+gpuwin 49 frames
+algo 49 frames
+gain 49 frames
+choose 49 frames
+
+K=1: best of five (lead)
+               1%       2%       5%      10%      20%      40%      80%
+  25600  git 1.49  BG 1.47  BG 2.43  BG 2.34  BG 1.29  BC 2.84  BC 9.44
+  12800  git 1.99 git 1.04  BG 2.31  BG 1.64  BG 1.63  BC 1.11  BC 3.64
+   6400  git 1.56 git 1.41  BG 1.34  BG 1.75  BG 1.34  BG 1.14  BC 2.47
+   3200  git 1.36 git 1.13  BC 1.45  BC 1.16  BG 1.06  BC 1.18  BC 2.62
+   1600  git 1.20  BC 1.03  BC 1.67  BC 2.76  BC 2.32  BC 2.09  BC 2.71
+    800   BC 1.20 git 1.03  BC 1.40  BC 2.74  BC 4.96  BC 3.74  BC 5.63
+    400   BC 1.51  BC 1.51  BC 1.93  BC 2.51  BC 5.33  BC 8.19  BC 9.73
+    200   BC 2.25  BC 1.89  BC 1.51  BC 2.53  BC 4.31  BC 9.84 BC 18.61
+    100   BC 2.20  BC 1.83  BC 1.72  BC 2.10  BC 3.25  BC 7.21 BC 18.50
+
+K=2: best of five (lead)
+               1%       2%       5%      10%      20%      40%      80%
+  25600   MC 1.04  BG 1.92  BG 2.21  BG 1.75  BC 1.04  BC 4.02  BC 9.93
+  12800  git 1.03  BG 1.82  BG 3.52  BG 1.72  BG 1.23  BC 1.37  BC 2.96
+   6400  git 1.46  BG 1.13  BG 2.32  BG 2.91  BG 1.57  BG 1.10  BC 1.95
+   3200  git 1.77 git 1.46  BG 1.40  BG 1.61  BG 1.85  BG 1.10  BC 1.77
+   1600  git 1.76 git 1.39  BC 2.27  BC 1.25  BC 1.06  BC 1.03  BC 1.79
+    800  git 1.44 git 1.38  BC 1.12  BC 2.31  BC 2.40  BC 1.81  BC 2.61
+    400  git 1.11 git 1.04  BC 1.72  BC 2.25  BC 4.19  BC 3.75  BC 4.35
+    200  git 1.29 git 1.28 git 1.09  BC 2.08  BC 3.45  BC 6.91  BC 6.86
+    100  git 2.22 git 2.25 git 1.58  BC 1.00  BC 1.89  BC 4.85  BC 9.75
+
+K=5: best of five (lead)
+               1%       2%       5%      10%      20%      40%      80%
+  25600   MC 1.41  BG 1.34  BG 2.13  BG 1.40  BC 1.30  BC 4.40  BC 8.40
+  12800   MC 1.06  BG 1.37  BG 2.35  BG 1.82  BG 1.13  BC 1.64  BC 2.80
+   6400   MC 1.07  BG 1.51  BG 1.98  BG 2.19  BG 1.41  BC 1.16  BC 1.88
+   3200  git 1.01  BC 1.03  BG 1.37  BG 1.61  BG 1.75  BG 1.14  BC 1.49
+   1600  git 1.16  BC 1.03  BC 1.55  BC 1.22  BC 1.05  BG 1.00  BC 1.79
+    800  git 1.32  BC 1.00  BC 1.66  BC 2.43  BC 2.34  BC 1.72  BC 2.36
+    400  git 1.44  BC 1.06  BC 2.26  BC 3.03  BC 3.30  BC 2.97  BC 4.22
+    200  git 1.69 git 1.47  BC 1.01  BC 2.41  BC 4.01  BC 5.07  BC 5.52
+    100  git 2.83 git 2.52 git 1.59  BC 1.08  BC 2.24  BC 4.63  BC 5.77
+
+K=10: best of five (lead)
+               1%       2%       5%      10%      20%      40%      80%
+  25600   BG 1.07  BG 1.76  BG 2.01  BG 1.29  BC 1.38  BC 4.83  BC 7.21
+  12800   BG 1.13  BG 1.74  BG 2.35  BG 1.80  BG 1.12  BC 1.37  BC 2.45
+   6400   BG 1.01  BG 1.99  BG 2.63  BG 2.61  BG 1.43  BC 1.19  BC 1.65
+   3200   MC 1.36  BG 1.04  BG 1.80  BG 2.08  BG 2.22  BG 1.22  BC 1.40
+   1600   MC 1.14  BC 1.13  BC 1.18  BC 1.10  BC 1.04  BG 1.22  BC 1.32
+    800  git 1.22  BC 1.08  BC 1.78  BC 1.78  BC 1.55  BC 1.59  BC 1.69
+    400  git 1.68  BC 1.12  BC 2.16  BC 2.71  BC 2.56  BC 2.30  BC 2.80
+    200  git 1.98 git 1.70 git 1.10  BC 2.15  BC 3.21  BC 3.12  BC 3.36
+    100  git 3.82 git 3.19 git 2.04  BC 1.03  BC 1.85  BC 2.94  BC 2.95
+
+K=20: best of five (lead)
+               1%       2%       5%      10%      20%      40%      80%
+  25600   BG 1.44  BG 1.98  BG 1.90  BG 1.25  BC 1.39  BC 5.06  BC 5.54
+  12800   BG 1.40  BG 2.32  BG 2.54  BG 1.82  BG 1.10  BC 1.32  BC 2.16
+   6400   MC 1.06  BG 2.03  BG 3.09  BG 2.79  BG 1.62  BC 1.16  BC 1.40
+   3200   BG 1.09  BG 1.27  BG 1.83  BG 2.20  BG 3.13  BG 1.48  BC 1.10
+   1600   MC 1.00  BG 1.45  BG 1.53  BG 1.56  BG 1.52  BG 1.55  BG 1.03
+    800  git 1.23 git 1.00  BG 1.11  BG 1.15  BG 1.19  BG 1.12  BC 1.15
+    400  git 2.04 git 1.01  BC 1.41  BC 1.32  BC 1.24  BC 1.17  BC 1.50
+    200  git 2.86 git 2.48 git 1.42  BC 1.36  BC 1.26  BC 1.38  BC 1.25
+    100  git 5.45 git 4.70 git 2.81 git 1.61  BC 1.34  BC 1.29  BC 1.39
+
+K=50: best of five (lead)
+               1%       2%       5%      10%      20%      40%      80%
+  25600   BG 2.33  BG 3.50  BG 2.18  BG 1.47  BG 1.11  BC 2.67  BC 2.93
+  12800   BG 2.10  BG 3.66  BG 3.89  BG 2.56  BG 1.60  BG 1.18  BC 1.25
+   6400   BG 1.95  BG 2.73  BG 4.04  BG 4.08  BG 2.62  BG 1.58  BG 1.28
+   3200   BG 2.51  BG 2.91  BG 3.51  BG 3.61  BG 4.68  BG 2.80  BG 1.76
+   1600   BG 2.28  BG 3.16  BG 3.48  BG 3.44  BG 3.59  BG 3.43  BG 2.24
+    800   BG 1.55  BG 1.91  BG 2.58  BG 2.90  BG 3.15  BG 3.02  BG 2.30
+    400  git 1.13  BG 1.32  BG 1.91  BG 1.89  BG 2.72  BG 3.02  BG 2.55
+    200  git 1.38 git 1.18  BG 1.16  BG 1.67  BG 1.72  BG 3.03  BG 3.29
+    100  git 2.43 git 2.21 git 1.41  BG 1.03  BG 1.38  BG 2.09  BG 3.47
+
+K=100: best of five (lead)
+               1%       2%       5%      10%      20%      40%      80%
+  25600   BG 2.48  BG 4.32  BG 2.97  BG 1.82  BG 1.53  BC 1.73  BC 2.39
+  12800   BG 2.18  BG 3.82  BG 4.86  BG 3.13  BG 2.27  BG 1.72  BG 1.08
+   6400   BG 2.86  BG 3.78  BG 5.28  BG 4.94  BG 3.27  BG 2.33  BG 1.72
+   3200   BG 3.15  BG 3.42  BG 4.38  BG 4.57  BG 4.93  BG 3.44  BG 2.17
+   1600   BG 2.15  BG 2.84  BG 3.36  BG 4.71  BG 4.48  BG 4.37  BG 2.62
+    800   BG 1.53  BG 1.88  BG 2.40  BG 3.20  BG 4.30  BG 5.09  BG 3.70
+    400   BG 1.16  BG 1.31  BG 2.18  BG 1.93  BG 3.18  BG 5.12  BG 5.02
+    200   MG 1.05  BG 1.00  BG 1.23  BG 1.73  BG 1.72  BG 3.18  BG 5.88
+    100  git 1.34 git 1.22  MG 1.10  BG 1.09  BG 1.62  BG 2.32  BG 3.60

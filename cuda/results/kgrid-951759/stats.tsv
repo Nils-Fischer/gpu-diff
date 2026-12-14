@@ -1,0 +1,4 @@
+input	pairs	median_lines	max_lines	total_lines	changed_pct	median_pair_changed_pct
+release/rel-2.45.0-2.46.0	863	214	28987	1459638	2.7	1.9
+release/rel-2.46.0-2.47.0	760	288	29760	1465414	1.9	1.1
+release/rel-2.47.0-2.48.0	1444	189	29336	1863348	1.5	0.6

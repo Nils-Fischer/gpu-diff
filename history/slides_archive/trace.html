@@ -1,0 +1,31 @@
+<section id="trace" hidden class="content">
+<p class="chapter">3 – BIT-PARALLEL LCS</p>
+<p class="title">Why did the traceback cost the most?</p>
+<p class="hlab" style="left:128px; top:390px; width:880px;">Run 1 – one thread per pair</p>
+<div class="hbar" style="left:128px; top:440px;">
+<div class="seg seg-o" style="width:52px;"></div><div class="seg s1" style="width:199px;"></div><div class="seg s3" style="width:565px;"></div>
+</div>
+<p class="gnote" style="left:128px; top:516px; width:880px;">kernel time 62.7 ms: k_dp 15.3 · <b>k_trace 43.4</b> · others 4.0</p>
+<div class="fragment" data-fragment-index="2" style="position:absolute; left:0; top:0; width:1920px; height:1080px;">
+<p class="hlab" style="left:128px; top:610px; width:880px;">Now – one warp per pair</p>
+<div class="hbar" style="left:128px; top:660px;">
+<div class="seg seg-o" style="width:51px;"></div><div class="seg s1" style="width:195px;"></div><div class="seg s3" style="width:38px;"></div>
+</div>
+<p class="gnote" style="left:128px; top:736px; width:880px;">kernel time 21.9 ms: k_dp 15.0 · <b>k_trace 2.9</b> · others 4.0</p>
+</div>
+<div class="legend" style="left:128px; top:830px;">
+<div class="leg"><div class="sw s1"></div><p>k_dp</p></div>
+<div class="leg"><div class="sw s3"></div><p>k_trace</p></div>
+<div class="leg"><div class="sw seg-o"></div><p>k_reduce + k_eq</p></div>
+</div>
+<div class="gpanel" style="left:1080px; width:712px; top:380px;">
+<div class="card">
+<p class="sentence">The traceback walks back from the end: a match is taken, otherwise one stored bit of <i>V</i> says <b>row removed</b> or <b>column inserted</b>.</p>
+<p class="sentence fragment" data-fragment-index="1">One thread per pair: one dependent memory read per step, so <b>69 %</b> of the kernel time on git’s own history.</p>
+<p class="sentence fragment" data-fragment-index="2">Now a <b>warp vote</b> tests 32 diagonal (or 32 left) steps at once, and a run of 1 bits in one word of <i>V</i> removes several rows in one step: <b>15× less</b> time in k_trace, same minimal diff.</p>
+</div>
+</div>
+<p class="ginfo" style="left:128px; top:890px; width:1664px;">GPU time of each kernel on the git-log corpus (2,336 file pairs), summed over the 4 streams (nsys). Shorter is better.</p>
+<div class="pageno"></div>
+<aside>Our first measurement showed that the traceback took most of the GPU time: one thread per pair reads one bit, then decides, then reads the next one. We moved it to one warp per pair. The 32 lanes test 32 diagonal steps at once with a vote, and a run of deleted rows is read in one word. The traceback went from 43 to 3 milliseconds on git's history, and the diff is still minimal.</aside>
+</section>

@@ -1,0 +1,45 @@
+<section id="bitpar" hidden class="content">
+<p class="chapter">3 – BIT-PARALLEL LCS</p>
+<p class="title">How does one column become one word?</p>
+<p class="formula"><i>V</i>′ = (<i>V</i> + (<i>V</i> &amp; <i>Eq</i>[<i>c</i>])) | (<i>V</i> &amp; ~<i>Eq</i>[<i>c</i>])</p>
+<div class="ghead" style="left:128px; top:380px; width:150px;">old \ new</div>
+<div class="file" style="left:128px; top:450px; width:150px;">
+<p class="fline" style="border-top:2px solid #054b79;">A</p>
+<p class="fline">B</p>
+<p class="fline">C</p>
+<p class="fline">D</p>
+<p class="fline">E</p>
+<p class="fline">F</p>
+</div>
+<div class="ghead" style="left:300px; top:380px; width:100px;">A</div>
+<div class="ghead" style="left:410px; top:380px; width:100px;">B</div>
+<div class="ghead" style="left:520px; top:380px; width:100px;">X</div>
+<div class="ghead" style="left:630px; top:380px; width:100px;">D</div>
+<div class="ghead" style="left:740px; top:380px; width:100px;">F</div>
+<div class="vcol fragment" data-fragment-index="1" style="left:300px; top:450px;">
+<p class="bit bit0" style="border-top:2px solid #054b79;">0</p><p class="bit">1</p><p class="bit">1</p><p class="bit">1</p><p class="bit">1</p><p class="bit">1</p>
+</div>
+<div class="vcol fragment" data-fragment-index="2" style="left:410px; top:450px;">
+<p class="bit bit0" style="border-top:2px solid #054b79;">0</p><p class="bit bit0">0</p><p class="bit">1</p><p class="bit">1</p><p class="bit">1</p><p class="bit">1</p>
+</div>
+<div class="vcol fragment" data-fragment-index="3" style="left:520px; top:450px;">
+<p class="bit bit0" style="border-top:2px solid #054b79;">0</p><p class="bit bit0">0</p><p class="bit">1</p><p class="bit">1</p><p class="bit">1</p><p class="bit">1</p>
+</div>
+<div class="vcol fragment" data-fragment-index="4" style="left:630px; top:450px;">
+<p class="bit bit0" style="border-top:2px solid #054b79;">0</p><p class="bit bit0">0</p><p class="bit">1</p><p class="bit bit0">0</p><p class="bit">1</p><p class="bit">1</p>
+</div>
+<div class="vcol fragment" data-fragment-index="5" style="left:740px; top:450px;">
+<p class="bit bit0" style="border-top:2px solid #054b79;">0</p><p class="bit bit0">0</p><p class="bit">1</p><p class="bit bit0">0</p><p class="bit">1</p><p class="bit bit0">0</p>
+</div>
+<div class="gring fragment" data-fragment-index="5" style="left:730px; top:440px; width:120px; height:440px;"></div>
+<div class="gpanel" style="left:960px; width:832px; top:380px;">
+<div class="card">
+<p class="sentence">Rows: the lines of the old file. One column per line of the new file. <i>V</i> holds one bit per row, all 1 at the start; <i>Eq</i>[<i>c</i>] has a 1 where a row equals line <i>c</i> of the new file. A <b><span style="color:#15803d">0</span></b> bit means the LCS grows at that row.</p>
+<p class="sentence fragment" data-fragment-index="1"><b>Column A:</b> row A matches, its bit drops to 0.</p>
+<p class="sentence fragment" data-fragment-index="3"><b>Column X:</b> no row matches, <i>V</i> stays the same.</p>
+<p class="sentence fragment" data-fragment-index="5"><b>After F:</b> 4 zero bits, so LCS = 4 and 3 changes. A column of 32 rows is <b>one 32-bit word</b>: one add and a few logic operations.</p>
+</div>
+</div>
+<div class="pageno"></div>
+<aside>This is the formula we use. The rows are the lines of the old file, and we take the lines of the new file one by one. V has one bit per row, and a zero bit means the common subsequence grows at that row. Column A: row A matches, its bit becomes zero. B adds a second zero. X matches nothing, so nothing changes. After D and F we have four zeros: the LCS is 4, so 3 changes, as before. On the GPU, 32 rows are one 32-bit word, so one column costs an addition and a few logic operations.</aside>
+</section>

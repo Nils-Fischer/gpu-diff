@@ -1,0 +1,40 @@
+<section id="problem" class="content" data-transition="magic">
+<p class="chapter">1 – INTRODUCTION</p>
+<p class="title">What is a minimal diff?</p>
+<p class="lead">The fewest removed and added lines that turn the old file into the new one.</p>
+<div id="fa" class="code" style="left:420px; top:380px;">
+<p class="chead">old file</p>
+<p class="cline"><span class="cl">A</span>&#160;&#160;def total(items):</p>
+<p class="cline"><span class="cl">B</span>&#160;&#160;&#160;&#160;&#160;&#160;s = 0</p>
+<p class="cline"><span class="cl">C</span>&#160;&#160;&#160;&#160;&#160;&#160;for x in items:</p>
+<p class="cline"><span class="cl">D</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;s += x</p>
+<p class="cline"><span class="cl">E</span>&#160;&#160;&#160;&#160;&#160;&#160;print(s)</p>
+<p class="cline"><span class="cl">F</span>&#160;&#160;&#160;&#160;&#160;&#160;return s</p>
+</div>
+<div id="fb" class="code" style="left:1000px; top:380px;">
+<p class="chead">new file</p>
+<p class="cline"><span class="cl">A</span>&#160;&#160;def total(items):</p>
+<p class="cline"><span class="cl">B</span>&#160;&#160;&#160;&#160;&#160;&#160;s = 0</p>
+<p class="cline"><span class="cl">X</span>&#160;&#160;&#160;&#160;&#160;&#160;for x in items.values():</p>
+<p class="cline"><span class="cl">D</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;s += x</p>
+<p class="cline"><span class="cl">F</span>&#160;&#160;&#160;&#160;&#160;&#160;return s</p>
+</div>
+<div id="ka0" class="hl hl-good fragment" data-fragment-index="1" style="left:422px; top:442px;"></div>
+<div id="ka1" class="hl hl-good fragment" data-fragment-index="1" style="left:422px; top:498px;"></div>
+<div id="ka3" class="hl hl-good fragment" data-fragment-index="1" style="left:422px; top:610px;"></div>
+<div id="ka5" class="hl hl-good fragment" data-fragment-index="1" style="left:422px; top:722px;"></div>
+<div id="kb0" class="hl hl-good fragment" data-fragment-index="1" style="left:1002px; top:442px;"></div>
+<div id="kb1" class="hl hl-good fragment" data-fragment-index="1" style="left:1002px; top:498px;"></div>
+<div id="kb3" class="hl hl-good fragment" data-fragment-index="1" style="left:1002px; top:610px;"></div>
+<div id="kb4" class="hl hl-good fragment" data-fragment-index="1" style="left:1002px; top:666px;"></div>
+<div id="ra2" class="hl hl-bad fragment" data-fragment-index="2" style="left:422px; top:554px;"></div>
+<div id="ra4" class="hl hl-bad fragment" data-fragment-index="2" style="left:422px; top:666px;"></div>
+<div id="ab2" class="hl hl-add fragment" data-fragment-index="3" style="left:1002px; top:554px;"></div>
+<p class="gnote fragment" data-fragment-index="1" style="left:420px; top:800px; width:1080px; font-size:28px;"><b><span style="color:#15803d">4 lines kept</span></b> (A B D F)</p>
+<p class="gnote fragment" data-fragment-index="2" style="left:420px; top:842px; width:240px; font-size:28px;"><b><span style="color:#b91c1c">2 removed</span></b> (C, E)</p>
+<p class="gnote fragment" data-fragment-index="3" style="left:420px; top:884px; width:240px; font-size:28px;"><b><span style="color:#016bb4">1 added</span></b> (X)</p>
+<svg class="garrows fragment" data-fragment-index="3" viewBox="0 0 1920 1080" width="1920" height="1080" aria-label="A brace groups the removed and added lines"><path d="M664,846 Q680,846 680,862 L680,866 Q680,882 698,882 Q680,882 680,898 L680,902 Q680,918 664,918" fill="none" stroke="#000000" stroke-width="3"/></svg>
+<p class="gnote fragment" data-fragment-index="3" style="left:712px; top:864px; width:760px; font-size:28px;"><b>3 changes</b>, the fewest possible</p>
+<div class="pageno"></div>
+<aside>Here is an old and a new version of a small function. A diff says which lines changed. First, the lines both files share: A, B, D and F, in green. Then the removed lines, C and E, in red. Then the added line, X, in blue. That is 3 changes, and no diff can do it with fewer: that is the minimal diff. The letters name the lines; we keep them for the rest of the talk.</aside>
+</section>

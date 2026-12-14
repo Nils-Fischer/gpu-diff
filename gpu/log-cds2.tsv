@@ -1,0 +1,8 @@
+date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-log/def	git-log/min	fuzz	note
+2026-11-11 11:12:37	3c15692	keep	6.3240	10.767918	12.429387	1210.847353	1416.195995	195.315138	189.960433	2472.504067	TITAN RTX baseline: 3c15692 (M3-tuned), unchanged
+2026-11-11 11:41:15	bf47ac9+	keep	1.3536	5.541864	5.571794	111.35711	275.795625	26.793763	32.23293	180.155545	Id upload inside the timer; warps keep a local box stack; rings with tickets (no compare-exchange, plain polls); 144 threadgroups, 48 group workers; host threads start while the GPU works
+2026-11-12 13:18:23	8132e5c	fail	-	-	-	-	-	-	-	-	288 threadgroups, 24 group workers: increase narrow-box concurrency
+2026-11-12 13:18:35	8132e5c+	fail	-	-	-	-	-	-	-	-	288 threadgroups, 24 group workers: increase narrow-box concurrency
+2026-11-12 13:20:15	8132e5c+	drop	1.5448	5.210964	5.503037	156.715231	384.011542	27.401955	38.260382	248.015737	288 threadgroups, 24 group workers: increase narrow-box concurrency (connection retry)
+2026-11-12 13:22:09	87fb31e+	drop	1.3664	5.67313	5.50615	102.391487	312.418105	26.699146	32.473739	167.101157	144 groups with 96 wide workers
+2026-11-12 13:23:53	444a82e+	drop	1.3652	5.438945	5.365414	106.780367	301.774071	27.517606	33.300613	197.212148	Eight host compaction threads instead of 32

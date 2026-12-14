@@ -1,0 +1,73 @@
+{
+  "v": 5,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-03T10:23:19Z"
+  },
+  "lists": "css",
+  "format": {
+    "v": 1,
+    "shared": [
+      "project/deck.css"
+    ]
+  },
+  "title": "GPU Diff",
+  "cover": "cover",
+  "order": [
+    "cover",
+    "problem",
+    "myers",
+    "steps",
+    "dptable",
+    "ongpu",
+    "data",
+    "algo",
+    "changes",
+    "gpuwin",
+    "sizes",
+    "choose",
+    "gain",
+    "real",
+    "release",
+    "lessons",
+    "trust",
+    "end"
+  ],
+  "sections": {
+    "s1": {
+      "description": "The problem: what a minimal diff is and how git computes it with Myers.",
+      "start": "cover"
+    },
+    "s2": {
+      "description": "Where a diff can run in parallel (between the files of one diff, inside one file), the five versions, the bit-parallel algorithm, and both algorithms on the GPU.",
+      "start": "steps"
+    },
+    "s3": {
+      "description": "A controlled grid of file lengths and shares of changed lines, cut into diffs of K files: which algorithm and which device win and why, the best version, the gain over git, real commits and release diffs.",
+      "start": "data"
+    },
+    "s4": {
+      "description": "What we got wrong at first, and how far the results can be trusted.",
+      "start": "lessons"
+    }
+  },
+  "faces": {
+    "inter": {
+      "family": "Inter",
+      "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap"
+    },
+    "jetbrains-mono": {
+      "family": "JetBrains Mono",
+      "href": "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap"
+    }
+  },
+  "designSystems": [
+    {
+      "title": "SNU Lecture Slides",
+      "namespace": "snu-lecture-slides",
+      "artifact": "https://claude.ai/artifact/3gXXUayZMT8GURSzL6hcY9",
+      "version": "1796293285-e0ba",
+      "copiedAt": "2026-12-03T10:23:19Z"
+    }
+  ]
+}

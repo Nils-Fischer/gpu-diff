@@ -1,0 +1,18 @@
+node a01, job 974012, NVIDIA TITAN RTX
+xdiff groups of 3 = no groups: 21 passed
+gpudiff: 43 passed
+gpudiff --myers: 43 passed
+bpcpu: 43 passed
+xdiff: 1 passed
+memcheck gpudiff  (groups of 2): exit 0
+memcheck gpudiff --myers (groups of 2): exit 0
+input	pairs	median_lines	max_lines	total_lines	changed_pct	median_pair_changed_pct
+ladder/L25600-t80	200	25600	28478	10242170	78.9	79.2
+ladder/L25600-t80	git	1	200	255391.698	255391.698
+ladder/L25600-t80	myers-cpu	2	100	134521.176	134521.176
+ladder/L25600-t80	myers-cpu	5	40	61424.596	61424.596
+ladder/L25600-t80	myers-cpu	10	20	33044.622	33044.622 33052.121 32843.523
+ladder/L25600-t80	myers-cpu	20	10	17063.029	17063.029 17051.682 17111.094
+ladder/L25600-t80	myers-cpu	50	4	20357.066	20257.383 20755.999 20357.066
+ladder/L25600-t80	myers-cpu	100	2	16447.908	16447.908 16519.090 15706.548
+done

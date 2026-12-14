@@ -1,0 +1,12 @@
+date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-log/def	git-log/min	fuzz	note
+2026-11-12 14:26:32	b7c51a9	fail	-	-	-	-	-	-	-	-	baseline warp occurrence tiles; GPU Myers callbacks
+2026-11-12 14:34:52	101008a+	fail	-	5.51361	5.541783	173.760986	176.92174	51.616861	52.303023	299.902277	INVALID TIMING (all correctness gates passed): device scratch allocation excluded; rerun with allocation/release timed
+2026-11-12 14:37:35	01f5924+	keep	2.8290	5.694456	5.717274	178.396211	186.511451	53.374789	53.532555	313.640423	baseline; device allocation and release inside timer; GPU fallback callbacks
+2026-11-12 14:40:25	2a11b43+	drop	2.7864	5.732335	5.80995	192.059844	193.698183	47.48685	48.023043	292.113995	reset only region IDs instead of whole case index
+2026-11-12 14:43:09	898c7bd+	drop	2.8009	5.520328	5.525371	178.580748	178.392714	54.67739	54.864305	332.722764	warp lookahead skips B lines with no A occurrence
+2026-11-12 14:46:16	b902b4c+	keep	2.6912	5.276633	5.303287	178.102864	177.626813	50.87938	50.91747	311.988931	warp skip of absent and too-frequent B anchors; preserve eligible scan order
+2026-11-12 14:47:57	e5099fd+	fail	-	-	-	-	-	-	-	-	four scalar matches before wide histogram anchor extension
+2026-11-12 14:50:27	d4a946e+	keep	2.2259	4.608311	4.58202	117.207445	117.216989	49.95713	50.666067	320.495333	four scalar matches before wide histogram anchor extension (copy retry)
+2026-11-12 14:53:59	945a174+	drop	2.2171	4.585988	4.586907	116.534653	116.771939	50.025494	50.072729	317.574507	72 groups instead of 144 to reduce per-SM case working sets
+2026-11-12 15:02:44	1339de9+	keep	2.0254	3.405396	3.536999	117.634226	117.207228	49.601187	50.595652	293.789278	eight host compaction threads for up to 256 cases; 32 otherwise
+2026-11-12 15:05:36	a58e0c9+	drop	2.0593	3.608338	3.519474	119.391847	118.738061	50.240406	50.901697	301.533069	one scalar match instead of four before wide anchor extension

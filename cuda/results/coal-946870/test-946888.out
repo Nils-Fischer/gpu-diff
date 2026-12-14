@@ -1,0 +1,50 @@
+node a00, NVIDIA TITAN RTX, 580.65.06
+make: Nothing to be done for 'all'.
+PASS fuzz-big-1.cases  | gpudiff: 1 cases, 0.803 ms (alloc 0.140, first pass 0.802, 0 wide rounds, 0 wide cases), 1 groups, 4 streams
+PASS fuzz-bigslide-1.cases  | gpudiff: 100 cases, 0.357 ms (alloc 0.108, first pass 0.357, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS fuzz-bigslide-2.cases  | gpudiff: 100 cases, 0.349 ms (alloc 0.104, first pass 0.348, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS fuzz-edit-1.cases  | gpudiff: 100 cases, 0.477 ms (alloc 0.105, first pass 0.476, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS fuzz-edit-2.cases  | gpudiff: 100 cases, 0.473 ms (alloc 0.104, first pass 0.472, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS fuzz-heur-1.cases  | gpudiff: 6 cases, 1.181 ms (alloc 0.106, first pass 0.672, 1 wide rounds, 3 wide cases), 6 groups, 4 streams
+PASS fuzz-heur-2.cases  | gpudiff: 6 cases, 0.992 ms (alloc 0.102, first pass 0.612, 1 wide rounds, 1 wide cases), 6 groups, 4 streams
+PASS fuzz-hx-1.cases  | gpudiff: 3 cases, 1.868 ms (alloc 0.112, first pass 0.749, 1 wide rounds, 2 wide cases), 3 groups, 4 streams
+PASS fuzz-hx-2.cases  | gpudiff: 3 cases, 1.439 ms (alloc 0.115, first pass 0.697, 1 wide rounds, 2 wide cases), 3 groups, 4 streams
+PASS fuzz-score-1.cases  | gpudiff: 100 cases, 0.425 ms (alloc 0.104, first pass 0.425, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS fuzz-score-2.cases  | gpudiff: 100 cases, 0.431 ms (alloc 0.103, first pass 0.431, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS fuzz-slide-1.cases  | gpudiff: 100 cases, 0.370 ms (alloc 0.103, first pass 0.370, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS fuzz-slide-2.cases  | gpudiff: 100 cases, 0.370 ms (alloc 0.101, first pass 0.369, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS fuzz-small-1.cases  | gpudiff: 100 cases, 0.321 ms (alloc 0.103, first pass 0.320, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS fuzz-small-2.cases  | gpudiff: 100 cases, 0.316 ms (alloc 0.104, first pass 0.315, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS fuzz-snake-1.cases  | gpudiff: 6 cases, 0.405 ms (alloc 0.098, first pass 0.404, 0 wide rounds, 0 wide cases), 6 groups, 4 streams
+PASS fuzz-snake-2.cases  | gpudiff: 6 cases, 0.391 ms (alloc 0.097, first pass 0.391, 0 wide rounds, 0 wide cases), 6 groups, 4 streams
+PASS fuzz-wide-1.cases  | gpudiff: 100 cases, 0.357 ms (alloc 0.102, first pass 0.356, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS fuzz-wide-2.cases  | gpudiff: 100 cases, 0.363 ms (alloc 0.105, first pass 0.362, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS stress-1.cases  | gpudiff: 60 cases, 61.825 ms (alloc 0.145, first pass 3.505, 2 wide rounds, 5 wide cases), 8 groups, 4 streams
+PASS stress-2.cases  | gpudiff: 60 cases, 26.688 ms (alloc 0.131, first pass 3.089, 2 wide rounds, 4 wide cases), 8 groups, 4 streams
+PASS batch-1.cases  | gpudiff: 1 cases, 0.350 ms (alloc 0.100, first pass 0.350, 0 wide rounds, 0 wide cases), 1 groups, 4 streams
+PASS batch-4096.cases  | gpudiff: 4096 cases, 18.528 ms (alloc 1.131, first pass 18.511, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS batch-512.cases  | gpudiff: 512 cases, 2.284 ms (alloc 0.247, first pass 2.283, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS batch-64.cases  | gpudiff: 64 cases, 0.955 ms (alloc 0.130, first pass 0.954, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS batch-8.cases  | gpudiff: 8 cases, 0.723 ms (alloc 0.105, first pass 0.723, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS density-0.1.cases  | gpudiff: 64 cases, 2.503 ms (alloc 0.205, first pass 2.503, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS density-1.cases  | gpudiff: 64 cases, 3.456 ms (alloc 0.185, first pass 3.455, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS density-20.cases  | gpudiff: 64 cases, 4.246 ms (alloc 0.184, first pass 4.245, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS density-50.cases  | gpudiff: 64 cases, 7.264 ms (alloc 0.190, first pass 2.526, 1 wide rounds, 64 wide cases), 8 groups, 4 streams
+PASS density-5.cases  | gpudiff: 64 cases, 3.913 ms (alloc 0.204, first pass 3.912, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS size-10000.cases  | gpudiff: 64 cases, 3.839 ms (alloc 0.184, first pass 3.838, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS size-1000.cases  | gpudiff: 64 cases, 0.577 ms (alloc 0.106, first pass 0.577, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS size-100.cases  | gpudiff: 64 cases, 0.344 ms (alloc 0.105, first pass 0.343, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS size-50000.cases  | gpudiff: 64 cases, 19.581 ms (alloc 0.464, first pass 19.580, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS def.cases  | gpudiff: 148 cases, 0.718 ms (alloc 0.127, first pass 0.717, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS min.cases  | gpudiff: 148 cases, 0.722 ms (alloc 0.129, first pass 0.722, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS def.cases  | gpudiff: 910 cases, 4.176 ms (alloc 0.181, first pass 1.808, 1 wide rounds, 11 wide cases), 8 groups, 4 streams
+PASS min.cases  | gpudiff: 910 cases, 4.194 ms (alloc 0.184, first pass 1.818, 1 wide rounds, 11 wide cases), 8 groups, 4 streams
+PASS def.cases  | gpudiff: 2336 cases, 7.000 ms (alloc 0.539, first pass 6.996, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS min.cases  | gpudiff: 2336 cases, 7.050 ms (alloc 0.567, first pass 7.045, 0 wide rounds, 0 wide cases), 8 groups, 4 streams
+PASS stress-1.cases --noreduce | gpudiff: 60 cases, 25.482 ms (alloc 0.160, first pass 3.797, 1 wide rounds, 5 wide cases), 8 groups, 4 streams
+PASS stress-1.cases --streams 1 --chunks 1 | gpudiff: 60 cases, 68.851 ms (alloc 0.140, first pass 3.028, 2 wide rounds, 5 wide cases), 1 groups, 1 streams
+PASS stress-1.cases --cold | gpudiff: 60 cases, 69.684 ms (alloc 0.126, first pass 3.862, 2 wide rounds, 5 wide cases), 8 groups, 4 streams, cold link
+PASS batch-4096.cases --streams 8 --chunks 32 | gpudiff: 4096 cases, 12.664 ms (alloc 1.100, first pass 12.649, 0 wide rounds, 0 wide cases), 32 groups, 8 streams
+gpudiff: 45 passed, 0 failed
+compute-sanitizer memcheck: exit 0 | 
+compute-sanitizer racecheck: exit 0 | 

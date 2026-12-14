@@ -42,6 +42,135 @@ def mutate(rng, xs, alpha, style, edits):
     return out
 
 
+def ids_with_indents(rng, indents):
+    """Fresh ids with the given indents: one line each, starting at id 10**6."""
+    return [(10**6 + j, i) for j, i in enumerate(indents)]
+
+
+def heurx_case(rng):
+    """A small box behind a shared prefix. The prefix makes the file count
+    past 65,535 lines, so mxcost is 512 and the heuristics of xdl_split run
+    inside the box. The box reuses blocks, so different split points give
+    different diffs. Block lengths sit around the snake threshold.
+    Dense cases put a forced mismatch between blocks: each snake then has
+    exactly its block's length, and cost 257 already has interesting points."""
+    dense = rng.randrange(2)
+    sizes = rng.choice([[19, 20], [19, 19, 21], [20, 21], [19, 20, 21, 22],
+                        [17, 18, 19, 20, 21, 22, 23, 28]])
+    lib = []
+    next_id = 2_000_000
+    for _ in range(rng.randint(3, 40)):
+        n = rng.choice(sizes)
+        block = [(next_id + j, rng.choice([1, 5, 9])) for j in range(n)]
+        next_id += n
+        lib.append(block)
+    noise = rng.choice([4, 16, 64])
+    limit = rng.choice([1, 2, 4, 8])
+
+    def side():
+        nonlocal next_id
+        if dense:
+            next_id += 1
+            return [(next_id, 1)]
+        return [(rng.randrange(noise), 1) for _ in range(rng.randint(0, limit))]
+
+    # block-level edit rate: r of 8 outcomes change the alignment
+    changes = rng.choice([1, 2, 3])
+    a, b = [], []
+    for _ in range(rng.randint(120, 320)):
+        block = lib[rng.randrange(len(lib))]
+        a.extend(side())
+        b.extend(side())
+        r = rng.randrange(8)
+        if r >= changes:
+            a.extend(block)
+            b.extend(block)
+        elif r == 0:
+            a.extend(block)
+        elif r == 1:
+            b.extend(block)
+        else:
+            a.extend(block)
+            b.extend(lib[rng.randrange(len(lib))])
+    prefix = [(j, 1) for j in range(max(0, 33000 - (len(a) + len(b)) // 2))]
+    return prefix + a, prefix + b
+
+
+def wide_case(rng):
+    """One file far longer than the other, so the diagonal scans reach the
+    edges of the box. Few shared lines, placed anywhere."""
+    alpha = rng.choice([1, 2, 3, 8, 40])
+    long, short = rng.randint(20, 500), rng.randint(1, 25)
+    a = [(rng.randrange(1000, 1000 + alpha) if rng.randrange(3) else rng.randrange(1000, 100000), 1)
+         for _ in range(long)]
+    b = [(rng.randrange(1000, 1000 + alpha) if rng.randrange(2) else rng.randrange(100000, 200000), 1)
+         for _ in range(short)]
+    return (a, b) if rng.randrange(2) else (b, a)
+
+
+def score_slider(rng, next_id):
+    """One pure insertion or deletion that can slide. Returns the lines of
+    the shorter file, the block, the insertion point, and the next free id."""
+    table = {}
+    palette = rng.choice([[0, 0, 1, 1, 5, 9, 13], [1, 5], [0, 1, 5], [1, 5, 9], [0, 1]])
+    edge = rng.randrange(3)
+
+    def line():
+        nonlocal next_id
+        i = rng.randrange(5)
+        indent = rng.choice(palette)
+        rec = (next_id + i, table.setdefault(i, indent))
+        return rec
+    block = [line() for _ in range(rng.randint(1, 6))]
+    reps = rng.randint(1, 6)
+    before = [] if edge == 1 else [line() for _ in range(rng.randint(0, 7))]
+    after = [] if edge == 2 else [line() for _ in range(rng.randint(0, 7))]
+    body = before + block * reps + after
+    return body, block, len(before) + rng.randrange(reps + 1) * len(block), next_id + 5
+
+
+def score_case(rng):
+    """Many sliders in one file, with blank lines and clustered indents, to
+    reach exact ties of the indent-heuristic score."""
+    a, b, next_id = [], [], 3_000_000
+    if rng.randrange(2):
+        # one slider alone: it can reach the start or the end of the file
+        body, block, at, _ = score_slider(rng, next_id)
+        other = body[:at] + block + body[at:]
+        return (body, other) if rng.randrange(2) else (other, body)
+    for _ in range(rng.randint(1, 30)):
+        body, block, at, next_id = score_slider(rng, next_id)
+        other = body[:at] + block + body[at:]
+        if rng.randrange(2):
+            body, other = other, body
+        anchor = [(next_id, rng.choice([1, 5]))]
+        next_id += 1
+        a += anchor + body
+        b += anchor + other
+    return a, b
+
+
+def bigslide_case(rng):
+    """A group of 102 or more lines that slides past the 100-line limit,
+    with the one strictly better split exactly one line beyond the limit."""
+    g = rng.randint(102, 140)
+    period = [(4_000_000 + j, rng.choice([9, 9, 13, 17])) for j in range(g)]
+    slide = rng.randint(101, 150)
+    prefix = [(5_000_000 + j, 1) for j in range(rng.randint(1, 5))]
+    suffix = [(6_000_000 + j, 1) for j in range(rng.randint(1, 5))]
+    # the group ends at the end of the repeat; the low line is at end-101
+    # in the file, which is where a mutant limit of 101 can land
+    total = g + slide
+    low = (total - 101) % g
+    period[low] = (period[low][0], 1)
+    rep = (period * (total // g + 1))[:total]
+    a = prefix + rep + suffix
+    b = prefix + rep[g:] + suffix
+    if rng.randrange(2):
+        a, b = b, a
+    return a, b
+
+
 def case(rng, profile):
     minimal, indent = rng.randrange(2), rng.randrange(2)
     style = rng.randrange(3)
@@ -64,6 +193,18 @@ def case(rng, profile):
             unit = file_of(rng, rng.randint(1, 8), 6, style)
             a = unit * rng.randint(2, 40)
             b = mutate(rng, a, 6, style, rng.randint(1, 8))
+    elif profile == "hx":
+        minimal = 0
+        a, b = heurx_case(rng)
+    elif profile == "wide":
+        minimal = rng.choice([0, 0, 1])
+        a, b = wide_case(rng)
+    elif profile == "score":
+        minimal, indent = 0, 1
+        a, b = score_case(rng)
+    elif profile == "bigslide":
+        minimal, indent = 0, 1
+        a, b = bigslide_case(rng)
     elif profile == "big":
         # past 65535 total lines the cost cutoff exceeds 256, so the
         # long-snake exits of xdl_split can run

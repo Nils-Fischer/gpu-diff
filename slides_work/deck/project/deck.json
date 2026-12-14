@@ -1,0 +1,81 @@
+{
+  "v": 5,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-03T10:23:19Z"
+  },
+  "lists": "css",
+  "format": {
+    "v": 1,
+    "shared": [
+      "project/deck.css"
+    ]
+  },
+  "title": "GPU Diff",
+  "cover": "cover",
+  "order": [
+    "cover",
+    "problem",
+    "many",
+    "myers",
+    "dptable",
+    "steps",
+    "between",
+    "inside",
+    "data",
+    "results",
+    "algo",
+    "gpuwin",
+    "choose",
+    "gain",
+    "real",
+    "release",
+    "trust",
+    "end"
+  ],
+  "sections": {
+    "s1": {
+      "description": "The problem: what a minimal diff is, a diff of K files that git runs one after another, Myers inside one file, and another algorithm, bit-parallel.",
+      "start": "cover"
+    },
+    "s2": {
+      "description": "Where a diff can run in parallel: the five versions, parallelism between the files of a diff and inside each file.",
+      "start": "steps"
+    },
+    "s3": {
+      "description": "Our test dataset: real files by length and share of changed lines, 200 pairs per cell, cut into diffs of K files.",
+      "start": "data"
+    },
+    "s4": {
+      "description": "Results over K: which algorithm, when the GPU pays off, the fastest version, and the gain over git.",
+      "start": "results"
+    },
+    "s5": {
+      "description": "In real life: git’s last 1,000 commits, and large diffs between releases.",
+      "start": "real"
+    },
+    "s6": {
+      "description": "How far the results can be trusted.",
+      "start": "trust"
+    }
+  },
+  "faces": {
+    "inter": {
+      "family": "Inter",
+      "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap"
+    },
+    "jetbrains-mono": {
+      "family": "JetBrains Mono",
+      "href": "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap"
+    }
+  },
+  "designSystems": [
+    {
+      "title": "SNU Lecture Slides",
+      "namespace": "snu-lecture-slides",
+      "artifact": "https://claude.ai/artifact/3gXXUayZMT8GURSzL6hcY9",
+      "version": "1796293285-e0ba",
+      "copiedAt": "2026-12-03T10:23:19Z"
+    }
+  ]
+}

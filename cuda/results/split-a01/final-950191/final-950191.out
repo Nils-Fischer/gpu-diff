@@ -1,0 +1,22 @@
+node a01, job 950191, NVIDIA TITAN RTX
+gpudiff: 23 passed
+gpudiff --myers: 23 passed
+bpcpu: 23 passed
+memcheck gpudiff : exit 0
+memcheck gpudiff --myers: exit 0
+input	pairs	median_lines	max_lines	total_lines	changed_pct	median_pair_changed_pct
+split/git-log-rw-short	1835	480	2000	2275835	77.3	77.0
+split/git-log-rw-long	501	3053	35677	4424150	77.5	77.9
+split/git-log-rw-short	xdiff	32	388.126	390.481 388.126 385.614 388.431 385.570
+split/git-log-rw-short	gpudiff-myers	gpu	33.985	33.980 33.985 33.979 33.997 33.990
+split/git-log-rw-short	bpcpu	32	10.262	9.129 7.647 10.262 10.305 10.341
+split/git-log-rw-short	gpudiff	gpu	3.518	3.518 3.675 3.454 3.463 3.617
+split/git-log-rw-short	lcs-cpu	32	8.795535	8.901603 6.638901 8.795535 8.975973 8.584290
+split/git-log-rw-short	xdiff-1	1	7102.948	7110.293 7100.490 7102.948
+split/git-log-rw-long	xdiff	32	8563.760	8677.888 8603.412 8563.760 8495.234 8447.321
+split/git-log-rw-long	gpudiff-myers	gpu	3976.438	3981.750 3976.005 3976.438 3977.266 3976.402
+split/git-log-rw-long	bpcpu	16	143.399	119.477 121.169 144.365 143.399 145.591
+split/git-log-rw-long	gpudiff	gpu	349.289	349.289 336.531 343.852 353.026 371.336
+split/git-log-rw-long	lcs-cpu	16	111.913679	111.907361 79.692680 113.285830 114.619972 111.913679
+split/git-log-rw-long	xdiff-1	1	131475.288	131301.422 131475.288 131537.391
+done

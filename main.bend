@@ -139,7 +139,7 @@ def depth_of.go(f: Nat, +n: Nat, +cap: Nat, +d: Nat, z: Bool) -> Nat & Nat:
       depth_of.go(p, n, c2, Nat.add(d, 1n), Nat.is_ge(c2, n))
 
 def depth_of(+n: Nat) -> Nat & Nat:
-  depth_of.go(48n, n, 1n, 0n, Nat.is_ge(1n, n))
+  depth_of.go(n, n, 1n, 0n, Nat.is_ge(1n, n))
 
 # a table is a tree and its top half size
 type Tab is Data:

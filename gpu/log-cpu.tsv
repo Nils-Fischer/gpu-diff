@@ -1,0 +1,2 @@
+date	rev	status	score	bun-edit/def	bun-edit/min	bun-port/def	bun-port/min	git-log/def	git-log/min	fuzz	note
+2026-11-10 17:45:25	1401134	keep	0.6799	0.61	0.557	56.523	287.35	6.365	8.831	166.249	rescore against core_fair (records built before the timer); program as of 1401134, all CPU

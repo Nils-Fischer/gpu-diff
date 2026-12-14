@@ -1,0 +1,16 @@
+node a01, job 951467, NVIDIA TITAN RTX
+xdiff groups of 3 = no groups: 21 passed
+gpudiff: 43 passed
+gpudiff --myers: 43 passed
+bpcpu: 43 passed
+xdiff: 1 passed
+memcheck gpudiff  (groups of 2): exit 0
+memcheck gpudiff --myers (groups of 2): exit 0
+input	pairs	median_lines	max_lines	total_lines	changed_pct	median_pair_changed_pct
+real/git-log/min	2336	734	33661	6674750	0.8	0.7
+real/git-log/min	git	0	994	105.487	105.487 106.211 105.613 105.049 105.162
+real/git-log/min	myers-cpu	0	994	200.109	200.787 200.109 193.871 201.054 198.460
+real/git-log/min	myers-gpu	0	994	386.328	395.123 386.328 385.678 394.759 382.970
+real/git-log/min	bp-cpu	0	994	162.252	161.325 162.861 160.928 162.252 162.879
+real/git-log/min	bp-gpu	0	994	199.990	200.116 199.990 219.792 199.415 198.207
+done
